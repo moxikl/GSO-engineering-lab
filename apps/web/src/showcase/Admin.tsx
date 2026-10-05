@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { eventCover, ideaCover } from '../activity-covers';
@@ -7,6 +7,8 @@ import { Icon } from '../shared/icon';
 import { DateField, TimeField } from '../shared/date-time';
 import { useResource } from '../shared/use-resource';
 import { eventDetailSchema, eventsSchema, ideaDetailSchema, ideasSchema, type Event, type Idea } from './data';
+
+const AdminInterests = lazy(() => import('./AdminInterests'));
 
 type Language = 'de' | 'en';
 const sessionSchema = z.object({ configured: z.boolean(), authenticated: z.boolean() });
@@ -76,6 +78,7 @@ function AdminHome({ language }: { language: Language }) {
   return <>
     <div className="admin-heading"><div><h1>{t.admin}</h1><p>{t.intro}</p></div><Link className="admin-primary" to="/admin/events/new"><Icon name="plus" size={18} />{t.newEvent}</Link></div>
     {error && <p className="admin-error" role="alert">{error}</p>}
+    <Link className="onboarding-secondary" to="/admin/interests">{language === 'de' ? 'Wünsche fürs Lab' : 'Wishes for the Lab'}</Link>
     <div className="admin-lists">
       <section><h2>{t.events}</h2>{events.data ? events.data.events.length ? <ul>{events.data.events.map(event => <li key={event.id}><img src={eventCover(event).src} alt="" width="56" height="56" /><span>{event.title}</span><Link to={`/admin/events/${event.id}/edit`}>{t.edit}<Icon name="arrow-right" size={16} /></Link><button type="button" className="admin-remove" onClick={() => void remove('events', event.id)}>{language === 'de' ? 'Entfernen' : 'Remove'}</button></li>)}</ul> : <p>{t.noEvents}</p> : <AdminLoadState language={language} loading={events.loading} retry={events.retry} />}</section>
       <section><h2>{t.ideas}</h2>{ideas.data ? ideas.data.ideas.length ? <ul>{ideas.data.ideas.map(idea => <li key={idea.id}><img src={ideaCover(idea).src} alt="" width="56" height="56" /><span>{idea.title}</span><Link to={`/admin/ideas/${idea.id}/edit`}>{t.edit}<Icon name="arrow-right" size={16} /></Link><button type="button" className="admin-remove" onClick={() => void remove('ideas', idea.id)}>{language === 'de' ? 'Entfernen' : 'Remove'}</button></li>)}</ul> : <p>{t.noIdeas}</p> : <AdminLoadState language={language} loading={ideas.loading} retry={ideas.retry} />}</section>
@@ -131,13 +134,16 @@ function AdminEdit({ language, kind }: { language: Language; kind: 'event' | 'id
 
 export default function Admin({ language }: { language: Language }) {
   const session = useResource('/api/admin/session', sessionSchema);
+  const [signingOut, setSigningOut] = useState(false);
   const navigate = useNavigate();
   const t = text[language];
   async function logout() {
-    await fetch('/api/admin/logout', { method: 'POST' });
-    session.retry(); navigate('/admin');
+    setSigningOut(true);
+    try { await fetch('/api/admin/logout', { method: 'POST', signal: AbortSignal.timeout(15000) }); }
+    finally { session.retry(); navigate('/admin'); setSigningOut(false); }
   }
+  if (signingOut) return <div className="admin-loading"><p role="status">{t.loading}</p></div>;
   if (!session.data) return <div className="admin-loading"><AdminLoadState language={language} loading={session.loading} retry={session.retry} /></div>;
   if (!session.data.authenticated) return <AdminLogin language={language} configured={session.data.configured} refresh={session.retry} />;
-  return <div className="admin-shell"><div className="admin-topline"><Link to="/admin"><Icon name="settings" size={17} />{t.admin}</Link><button type="button" onClick={() => void logout()}>{t.signOut}</button></div><Routes><Route index element={<AdminHome language={language} />} /><Route path="events/new" element={<AdminForm language={language} kind="event" />} /><Route path="events/:id/edit" element={<AdminEdit language={language} kind="event" />} /><Route path="ideas/:id/edit" element={<AdminEdit language={language} kind="idea" />} /></Routes></div>;
+  return <div className="admin-shell"><div className="admin-topline"><Link to="/admin"><Icon name="settings" size={17} />{t.admin}</Link><button type="button" onClick={() => void logout()}>{t.signOut}</button></div><Suspense fallback={<p role="status">{t.loading}</p>}><Routes><Route path="interests" element={<AdminInterests language={language} onUnauthorized={session.retry} />} /><Route index element={<AdminHome language={language} />} /><Route path="events/new" element={<AdminForm language={language} kind="event" />} /><Route path="events/:id/edit" element={<AdminEdit language={language} kind="event" />} /><Route path="ideas/:id/edit" element={<AdminEdit language={language} kind="idea" />} /></Routes></Suspense></div>;
 }

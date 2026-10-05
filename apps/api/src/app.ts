@@ -4,14 +4,17 @@ import { mountSiteAdmin } from './modules/site-admin/index.js';
 import { mountIdeas } from './modules/ideas/index.js';
 import { mountPublicEvents } from './modules/public-events/index.js';
 import { mountSocialPreviews } from './modules/social-preview/index.js';
+import { mountOnboarding } from './modules/onboarding/index.js';
 
 export function createApp(db: Database) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  app.use(['/api/onboarding', '/api/admin/interests'], (_request, response, next) => { response.set('Cache-Control', 'no-store'); next(); }, express.json({ limit: '16kb' }));
   app.use('/api/admin/covers', express.json({ limit: '3mb' }));
   app.use(express.json({ limit: '128kb' }));
-  mountSiteAdmin(app, db);
+  const requireAdmin = mountSiteAdmin(app, db);
+  mountOnboarding(app, db, requireAdmin);
   mountIdeas(app, db);
   mountPublicEvents(app, db);
   mountSocialPreviews(app, db);

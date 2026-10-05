@@ -31,3 +31,80 @@ The API tests use an in-memory SQLite database. Browser tests use `test-results/
 ## Data and scope
 
 Events, Ideas, votes and covers persist in SQLite. A browser can give or remove one vote per Idea; clearing its cookie allows a new vote, so totals are not verified people counts. Public idea writes have origin checks and rate limits. Admin removal hides content instead of destroying records. Uploaded event covers are limited to 2 MB and stored in the database. To back up the site, stop the API, copy `data/lab.sqlite`, then start the API again. The former PostgreSQL volume is not needed by this version and is not removed by Compose; older member and Ops records remain there, outside the new database. See [ADR 0003](docs/adr/0003-open-ideas-and-direct-event-publishing.md) and [ADR 0004](docs/adr/0004-sqlite-for-public-launch.md).
+
+### Optional visitor interests questionnaire
+
+The home page offers a voluntary DE/EN questionnaire at `/onboarding`. Events and
+Ideas stay accessible. Only explicit Start creates survey access and an independent
+attempt metric. Four core questions, optional contact and Review precede Submit.
+At least one core answer is required. Answers are private; the existing admin login
+protects `/admin/interests`. Contacts require explicit permission and an email or
+Discord value. A new reply revision replaces the previous answers/contact.
+
+Ownership uses an independent 32-byte bearer secret, stored only as a domain/version
+separated SHA-256 hash in SQLite. Its HttpOnly, SameSite=Strict cookie has
+Path=/api/onboarding and Secure in production. Unsubmitted access expires after
+7 days; a confirmed create/edit expires 180 days later. Reads and submission
+replays do not renew expiry. Deletion revokes access and cascades answers/contact
+and replay metadata. A copied private link grants full control; its fragment is
+removed before React mounts, and its credential stays in memory. It cannot recover
+access by name/email. Managing another reply does not replace this browser's cookie
+or ordinary draft. Refresh without reopening the original private link loses that
+management access; this route never falls back to a survey cookie.
+
+Drafts and immutable pending submissions stay in sessionStorage for at most 7 days,
+never in localStorage. Closing the tab removes them. When storage/cookies are blocked,
+the flow uses tab memory and explains the reload limitation. Local storage holds only
+language and a stable dismissed/completed invitation flag shared across versions.
+A timed-out submission must be retried with its original ID/payload before editing.
+
+The feature parses at most 16 KiB of raw JSON before the application's general
+128 KiB parser; cover uploads retain their 3 MiB limit. Writes require the configured
+trusted origin. Ephemeral, process-local rate limits allow 120 Start requests per
+minute per IP, 3000 metric batches per minute per IP, and 60 answer/link/delete
+mutations per minute per owner hash. They return Retry-After; no IP is stored in the
+survey tables. These limits accommodate shared school networks.
+
+Metrics count attempts, not people: 16 fixed event/step pairs at most, deduplicated
+per run (core question show/continue/skip, contact/review show, start/server finish).
+They contain no owner, response, contact, vote or Going identity. New Start metrics
+include their original start time; a missing run accepts Start only within 60 seconds
+of that time, so an exact expired retry cannot restart a physically compacted run.
+After 24 hours an unfinished attempt counts as abandoned; a finish within 7 days
+corrects this. At 7 days, atomic daily UTC-cohort rollup removes raw run hashes/events.
+Late events do not change compacted totals. Missing metrics never prevent saving an
+answer. Cleanup runs at startup/on feature requests in chunks of 200, yielding
+between transactions; every private query checks expiry independently.
+
+### Survey backup recovery
+
+Routine code rollback keeps the current SQLite database, including the additive
+survey tables. Never restore an older database merely to roll back code: restoring
+an old snapshot can resurrect replies that visitors deleted after that snapshot.
+
+For disaster recovery, stop API writers and restore the backup to an **isolated
+copy**, never the serving path. With foreign keys enabled, purge **all restored
+survey replies and access**, across every version, in one transaction:
+
+```sql
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+DELETE FROM onboarding_submissions;
+DELETE FROM onboarding_responses;
+DELETE FROM onboarding_owners;
+COMMIT;
+PRAGMA foreign_key_check;
+SELECT count(*) FROM onboarding_owners;
+SELECT count(*) FROM onboarding_responses;
+SELECT count(*) FROM onboarding_submissions;
+```
+
+Before reopening the API, verify foreign_key_check is empty and all three counts
+are zero, that both a previously deleted and a previously active synthetic key/link
+and their submission replays return OWNER_REQUIRED, and that a fresh explicit Start
+works. Compare Events, Ideas, votes, Going and covers to the isolated backup: these
+must be preserved. Independent metrics retain their normal expiry/rollup rules and
+must never reconstruct private replies. This deliberately discards legitimate
+backed-up survey replies too. If any check fails, keep the API closed and retain the
+isolated copy for investigation. `onboarding-recovery.test.ts` exercises the
+snapshot → delete → isolated restore → purge → denial/public-preservation sequence.

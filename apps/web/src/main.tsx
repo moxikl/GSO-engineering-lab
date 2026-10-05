@@ -1,3 +1,4 @@
+import './shared/private-link';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ShowcaseApp } from './showcase/App';

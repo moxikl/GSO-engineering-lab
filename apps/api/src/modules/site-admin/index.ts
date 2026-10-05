@@ -156,4 +156,5 @@ export function mountSiteAdmin(app: Express, db: Database) {
     if (!result.changes) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
     response.json({ id: parsedId.data });
   });
+  return requireAdmin;
 }
