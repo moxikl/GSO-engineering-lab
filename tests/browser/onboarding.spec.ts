@@ -28,6 +28,33 @@ test('F01 optional invitation: no owner/metrics before Start, dismiss stable and
   await expect(button(page, 'Starten oder fortsetzen')).toBeVisible(); expect(requests).toEqual([]);
   await page.goto('/admin'); await expect(page.locator('.onboarding-invitation')).toHaveCount(0);
 });
+for (const flag of ['dismissed', 'completed']) test(`F01 v1 ${flag} fixture stays hidden in a v2 client; manual entry and drafts remain isolated`, async ({ page, context }) => {
+  await start(page); await button(page, 'Robotics').click();
+  const originalDraft = await page.evaluate(flag => {
+    localStorage.setItem('gso-onboarding-invitation', flag);
+    return sessionStorage.getItem('gso-onboarding:v1:cookie');
+  }, flag);
+  const originalCookie = (await context.cookies()).find(c => c.name === 'gso_onboarding_v1')?.value;
+  // A future client fixture changes only its version constant, while preserving real v1 browser state.
+  await page.route('**/modules/onboarding/contract.ts*', async route => {
+    const response = await route.fetch(); const source = await response.text();
+    const versionDeclaration = /const CURRENT_VERSION = ['"]v1['"]/;
+    expect(source).toMatch(versionDeclaration);
+    await route.fulfill({ response, body: source.replace(versionDeclaration, 'const CURRENT_VERSION = "v2"') });
+  });
+  await page.route('**/api/onboarding/v2/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    await route.fulfill({ json: path.endsWith('/session') ? { context: 'a'.repeat(64), secret: 'B'.repeat(43), expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), response: null } : path.endsWith('/response') ? { context: 'a'.repeat(64), response: null } : {} });
+  });
+  await page.goto('/'); await expect(page.locator('.onboarding-invitation')).toHaveCount(0);
+  await page.locator('footer').getByRole('link', { name: 'Tell us about your interests' }).click();
+  await expect(button(page, 'Start or continue')).toBeVisible(); await button(page, 'Start or continue').click();
+  await expect(survey(page)).toHaveAttribute('data-step', 'topics');
+  await expect(button(page, 'Robotics')).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => sessionStorage.getItem('gso-onboarding:v1:cookie'))).toBe(originalDraft);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('gso-onboarding:v2:cookie')!).version)).toBe('v2');
+  expect((await context.cookies()).find(c => c.name === 'gso_onboarding_v1')?.value).toBe(originalCookie);
+});
 test('F02 newcomer path, optional wish and no accidental submit from Enter', async ({ page }) => {
   await start(page); await button(page, 'AI').click(); await button(page, 'Continue').click();
   await button(page, 'Build something of my own').click(); await button(page, 'Continue').click();
@@ -123,6 +150,12 @@ test('F10 admin contact stays hidden, inline delete, logout clears private data'
   await start(page); await topicsOnly(page); await save(page); await page.goto('/admin');
   await page.getByLabel('Password').fill('a-local-admin-password-for-browser-tests'); await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('link', { name: 'Wishes for the Lab' }).click(); await expect(page.locator('.interests-total')).toContainText('1');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const targets = await page.locator('.admin-interests').locator('button,input,select').evaluateAll(nodes => nodes.map(n => ({ w: n.getBoundingClientRect().width, h: n.getBoundingClientRect().height })));
+    expect(targets.every(t => t.w >= 44 && t.h >= 44)).toBe(true);
+  }
   await expect(page.locator('.interests-contact')).toHaveCount(0); await page.getByRole('button', { name: 'Reveal name / contact' }).click(); await expect(page.locator('.interests-contact')).toContainText('No contact');
   await page.getByRole('button', { name: 'Delete answers', exact: true }).click(); await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused(); await page.getByRole('button', { name: 'Permanently delete' }).click();
   await expect(page.locator('.interests-total')).toContainText('0'); await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Admin access' })).toBeVisible(); await expect(page.locator('.admin-interests')).toHaveCount(0);
