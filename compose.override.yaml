@@ -1,0 +1,31 @@
+# Overrides for hosting GSO Engineering Lab on the Raspberry Pi.
+#
+# Upstream compose.yaml publishes the API on 127.0.0.1:3001, which collides
+# with ruby-game (systemd user service). Here the API is reached only over the
+# internal Compose network (API_PROXY_TARGET=http://api:3001), so no host port
+# is published and only the web port is exposed for the Cloudflare tunnel.
+#
+# The public-events branch stores data in a SQLite file at SQLITE_PATH, so
+# ./data must be a real host directory (not a named volume) to survive
+# `docker compose down` and stay inspectable.
+name: gso-engineering-lab
+
+services:
+  # Survive reboots: the host restarted with RestartPolicy "no", so Docker came
+  # back up with both containers dead and the public domain served 502 until
+  # someone ran `docker compose up -d` by hand.
+  api:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      # Public origin: admin form and public write requests must match the tunnel.
+      AUTH_BASE_URL: https://${GSO_PUBLIC_DOMAIN:-gsoelab.dev}
+      AUTH_ADDITIONAL_ORIGINS: ""
+  web:
+    # Production: serve the built bundle via `vite preview`. Upstream runs
+    # `npm run dev:web`, which served a raw dev server (no dist/) — the broken
+    # layout and 743-byte HTML we saw on the public domain.
+    command: ["npm", "run", "preview", "--workspace", "@gso/web"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:5173"
