@@ -321,6 +321,10 @@ button.going-button:hover { filter: brightness(.9); }.going-button:disabled { op
 .showcase-footer nav { display: flex; align-items: center; gap: 22px; }
 .showcase-footer nav a { text-decoration: none; }
 .showcase-footer nav a:hover { color: var(--page-fg); }
+.footer-side { display: grid; justify-items: end; gap: 14px; }
+.footer-host { display: inline-flex; align-items: center; gap: 7px; color: var(--page-muted); text-decoration: none; font-size: 12px; letter-spacing: .015em; transition: color .2s ease; }
+.footer-host:hover { color: var(--page-fg); }
+.footer-host-mark { width: auto; height: 9px; fill: currentColor; }
 
 @media (max-width: 900px) {
   .landing-feature { min-height: 600px; }
@@ -404,6 +408,7 @@ button.going-button:hover { filter: brightness(.9); }.going-button:disabled { op
   .admin-schedule-row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
   .admin-schedule-row input { font-size: 11px; }
   .showcase-footer { align-items: start; flex-direction: column; }
+  .footer-side { justify-items: start; }
   .showcase-footer nav { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
