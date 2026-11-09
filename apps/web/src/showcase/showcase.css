@@ -78,7 +78,7 @@ main:focus { outline: none; }
 .section-heading a, .story-end a { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 0; color: #dedddd; font-size: 14px; font-weight: 600; text-decoration: none; }
 .section-heading a:hover, .story-end a:hover { color: #fff; text-decoration: underline; text-underline-offset: 5px; }
 .landing-close { display: grid; justify-items: center; gap: 15px; margin: 132px 0 0; padding: 83px 22px 100px; border-top: 1px solid #343434; text-align: center; }
-.landing-close .ui-icon { color: #c5dbd5; }
+.landing-close > .ui-icon { color: #c5dbd5; }
 .landing-close h2 { margin: 4px 0 0; font-size: clamp(33px, 4vw, 54px); line-height: 1.1; letter-spacing: -.04em; }
 .landing-close p { margin: 0; color: #a7a7a7; }
 .landing-close a { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 12px 19px; border-radius: 9px; background: #f8f8f5; color: #181818; text-decoration: none; font-size: 14px; font-weight: 700; }
@@ -321,10 +321,10 @@ button.going-button:hover { filter: brightness(.9); }.going-button:disabled { op
 .showcase-footer nav { display: flex; align-items: center; gap: 22px; }
 .showcase-footer nav a { text-decoration: none; }
 .showcase-footer nav a:hover { color: var(--page-fg); }
-.footer-side { display: grid; justify-items: end; gap: 14px; }
-.footer-host { display: inline-flex; align-items: center; gap: 7px; color: var(--page-muted); text-decoration: none; font-size: 12px; letter-spacing: .015em; transition: color .2s ease; }
+.showcase-footer > .footer-side { display: grid; justify-items: end; gap: 22px; }
+.footer-host { display: inline-flex; align-items: center; gap: 7px; color: var(--page-muted); text-decoration: none; font-size: 13px; letter-spacing: .01em; transition: color .2s ease; }
 .footer-host:hover { color: var(--page-fg); }
-.footer-host-mark { width: auto; height: 9px; fill: currentColor; }
+.footer-host-mark { width: auto; height: 10px; fill: currentColor; }
 
 @media (max-width: 900px) {
   .landing-feature { min-height: 600px; }
@@ -408,7 +408,7 @@ button.going-button:hover { filter: brightness(.9); }.going-button:disabled { op
   .admin-schedule-row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); gap: 7px; }
   .admin-schedule-row input { font-size: 11px; }
   .showcase-footer { align-items: start; flex-direction: column; }
-  .footer-side { justify-items: start; }
+  .showcase-footer > .footer-side { justify-items: start; }
   .showcase-footer nav { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
