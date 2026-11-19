@@ -1,6 +1,6 @@
 # GSO Engineering Lab
 
-A small public site for Events and Ideas. Visitors can browse Events, suggest Ideas, and vote for Ideas without signing in. The admin opens directly at `/admin` and uses a password. The public navigation does not link to it. Admins can create and edit Events, set a classroom such as `C001` or `B102`, select one of six covers or upload a JPG/PNG/WebP image, and edit or remove Ideas and Events.
+A small public site for Events, Ideas and a Blog. Visitors can browse Events, suggest Ideas, vote for Ideas and read Blog posts without signing in. The admin opens directly at `/admin` and uses a password. The public navigation does not link to it. Admins can create and edit Events, set a classroom such as `C001` or `B102`, select one of six covers or upload a JPG/PNG/WebP image, and edit or remove Ideas, Events and Blog posts. Blog posts are written only in the admin: a title, a cover and a text where blank lines separate paragraphs and a line starting with `## ` becomes a subheading.
 
 ## Local setup
 
@@ -30,7 +30,7 @@ The API tests use an in-memory SQLite database. Browser tests use `test-results/
 
 ## Data and scope
 
-Events, Ideas, votes and covers persist in SQLite. A browser can give or remove one vote per Idea; clearing its cookie allows a new vote, so totals are not verified people counts. Public idea writes have origin checks and rate limits. Admin removal hides content instead of destroying records. Uploaded event covers are limited to 2 MB and stored in the database. To back up the site, stop the API, copy `data/lab.sqlite`, then start the API again. The former PostgreSQL volume is not needed by this version and is not removed by Compose; older member and Ops records remain there, outside the new database. See [ADR 0003](docs/adr/0003-open-ideas-and-direct-event-publishing.md) and [ADR 0004](docs/adr/0004-sqlite-for-public-launch.md).
+Events, Ideas, Blog posts, votes and covers persist in SQLite. A browser can give or remove one vote per Idea; clearing its cookie allows a new vote, so totals are not verified people counts. Public idea writes have origin checks and rate limits. Admin removal hides content instead of destroying records. Uploaded event covers are limited to 2 MB and stored in the database. To back up the site, stop the API, copy `data/lab.sqlite`, then start the API again. The former PostgreSQL volume is not needed by this version and is not removed by Compose; older member and Ops records remain there, outside the new database. See [ADR 0003](docs/adr/0003-open-ideas-and-direct-event-publishing.md) and [ADR 0004](docs/adr/0004-sqlite-for-public-launch.md).
 
 ### Optional visitor interests questionnaire
 

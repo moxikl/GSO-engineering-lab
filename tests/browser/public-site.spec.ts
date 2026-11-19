@@ -9,6 +9,7 @@ test.afterAll(() => {
   db.exec('PRAGMA foreign_keys = ON');
   db.prepare('DELETE FROM events WHERE title LIKE ?').run(`${marker}%`);
   db.prepare('DELETE FROM ideas WHERE title LIKE ?').run(`${marker}%`);
+  db.prepare('DELETE FROM posts WHERE title LIKE ?').run(`${marker}%`);
   db.close();
 });
 
@@ -102,6 +103,34 @@ test('idea flow and admin form fit a narrow phone viewport', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Vorlage 1', exact: true })).toBeVisible();
   await expect(page.locator('input[name="generalLocation"]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('admin publishes a blog post that appears across the public site', async ({ page }) => {
+  await page.goto('/blog');
+  await expect(page.getByRole('heading', { name: 'Blog', exact: true })).toBeVisible();
+  await page.goto('/admin');
+  await page.getByRole('textbox', { name: 'Passwort' }).fill('a-local-admin-password-for-browser-tests');
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await page.getByRole('link', { name: 'Beitrag erstellen' }).click();
+  await page.getByPlaceholder('Titel').fill(`${marker} post`);
+  await page.getByRole('button', { name: 'Vorlage 1', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Text' }).fill('Erster Absatz aus dem Lab.\n\n## Zwischenüberschrift\n\nZweiter Absatz mit etwas mehr Text für die Zeilenklemme.');
+  await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+  await expect(page.getByRole('heading', { name: `${marker} post` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zwischenüberschrift' })).toBeVisible();
+  const postPath = new URL(page.url()).pathname;
+  expect(postPath).toMatch(/^\/blog\/\d+$/);
+  const postHtml = await page.request.get(postPath).then(response => response.text());
+  expect(postHtml).toContain(`<meta property="og:title" content="${marker} post" />`);
+  expect((await page.request.get(`/api/share${postPath}/image.jpg`)).headers()['content-type']).toContain('image/jpeg');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: new RegExp(`${marker} post`) }).first()).toBeVisible();
+  await page.goto('/blog');
+  await expect(page.getByRole('link', { name: new RegExp(`${marker} post`) })).toBeVisible();
+  await page.goto('/admin');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('listitem').filter({ hasText: `${marker} post` }).getByRole('button', { name: 'Entfernen' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: `${marker} post` })).toHaveCount(0);
 });
 
 test('idea preview chooses one cover for the form', async ({ page }) => {

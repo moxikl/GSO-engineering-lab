@@ -26,7 +26,7 @@ function requestOrigin(request: IncomingMessage) {
   try { return new URL(`${protocol}://${host}`).origin; } catch { return null; }
 }
 
-function renderMetadata(html: string, content: SharedContent, kind: 'events' | 'ideas', id: string, origin: string) {
+function renderMetadata(html: string, content: SharedContent, kind: 'events' | 'ideas' | 'blog', id: string, origin: string) {
   const title = escapeHtml(content.title);
   const plainDescription = content.description.replace(/\s+/g, ' ').trim();
   const shortDescription = Array.from(plainDescription).length > 220
@@ -67,9 +67,9 @@ export function sharePreview(apiTarget: string): Plugin {
     template: string, transform: (path: string, html: string) => Promise<string>) {
     if (request.method !== 'GET' && request.method !== 'HEAD') { next(); return; }
     const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-    const match = /^\/(events|ideas)\/([1-9]\d*)\/?$/.exec(path);
+    const match = /^\/(events|ideas|blog)\/([1-9]\d*)\/?$/.exec(path);
     if (!match) { next(); return; }
-    const kind = match[1] as 'events' | 'ideas';
+    const kind = match[1] as 'events' | 'ideas' | 'blog';
     const id = match[2]!;
     const origin = requestOrigin(request);
     const unavailable = (status = 503) => {
@@ -82,8 +82,8 @@ export function sharePreview(apiTarget: string): Plugin {
     try {
       const apiResponse = await fetch(new URL(`/api/${kind}/${id}`, apiTarget), { signal: AbortSignal.timeout(5000) });
       if (!apiResponse.ok) { unavailable(apiResponse.status === 404 ? 404 : 503); return; }
-      const payload = await apiResponse.json() as { event?: SharedContent; idea?: SharedContent };
-      const content = kind === 'events' ? payload.event : payload.idea;
+      const payload = await apiResponse.json() as { event?: SharedContent; idea?: SharedContent; post?: SharedContent };
+      const content = kind === 'events' ? payload.event : kind === 'ideas' ? payload.idea : payload.post;
       if (typeof content?.title !== 'string' || typeof content.description !== 'string') { unavailable(); return; }
       const html = renderMetadata(await readFile(template, 'utf8'), content, kind, id, origin);
       const result = await transform(path, html);

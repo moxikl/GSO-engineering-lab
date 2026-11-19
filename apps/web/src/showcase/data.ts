@@ -20,8 +20,16 @@ export const eventsSchema = z.object({ events: z.array(eventSchema) });
 export const ideasSchema = z.object({ ideas: z.array(ideaSchema) });
 export const eventDetailSchema = z.object({ event: eventSchema });
 export const ideaDetailSchema = z.object({ idea: ideaSchema });
+export const postSchema = z.object({
+  id: z.number().int(), title: z.string(), description: z.string(),
+  coverUrl: z.string().nullable(),
+  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
+});
+export const postsSchema = z.object({ posts: z.array(postSchema) });
+export const postDetailSchema = z.object({ post: postSchema });
 export type Event = z.infer<typeof eventSchema>;
 export type Idea = z.infer<typeof ideaSchema>;
+export type Post = z.infer<typeof postSchema>;
 
 export function eventDate(value: string, language: 'de' | 'en', options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: 'UTC', ...options }).format(new Date(`${value}T12:00:00Z`));

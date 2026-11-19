@@ -1,4 +1,4 @@
-type ActivityKind = 'event' | 'idea';
+type ActivityKind = 'event' | 'idea' | 'post';
 
 export const eventCoverGallery = [
   { src: '/covers/event-ribbon.jpg', tone: 'teal' },
@@ -43,9 +43,24 @@ export function uploadedCoverTone(image: HTMLImageElement): CoverTone {
 
 export const ideaCoverGallery = [eventCoverGallery[9], eventCoverGallery[7], eventCoverGallery[2], eventCoverGallery[0], eventCoverGallery[4], eventCoverGallery[5], eventCoverGallery[8], eventCoverGallery[1], eventCoverGallery[3]] as const;
 
+// Editorial-leaning order for blog posts; same cover set as events and ideas.
+export const postCoverGallery = [
+  { src: '/covers/project-paper.jpg', tone: 'blue' },
+  { src: '/covers/cover-ideas-paper.webp', tone: 'amber' },
+  { src: '/covers/event-glass.jpg', tone: 'slate' },
+  { src: '/covers/cover-circuit-riso.webp', tone: 'red' },
+  { src: '/covers/event-chrome.jpg', tone: 'plum' },
+  { src: '/covers/project-structure.jpg', tone: 'graphite' },
+  { src: '/covers/cover-glass-loop.webp', tone: 'teal' },
+  { src: '/covers/cover-robotics.webp', tone: 'blue' },
+  { src: '/covers/event-ribbon.jpg', tone: 'teal' },
+  { src: '/covers/project-amber.jpg', tone: 'amber' },
+] as const;
+
 const covers = {
   event: eventCoverGallery,
   idea: ideaCoverGallery,
+  post: postCoverGallery,
 } as const;
 
 // Existing ideas and events without a stored cover keep a deterministic fallback.
@@ -69,4 +84,10 @@ export function eventCover(event: { title: string; coverUrl?: string | null }) {
 
 export function ideaCover(idea: { title: string; coverUrl?: string | null }) {
   return ideaCoverGallery.find(cover => cover.src === idea.coverUrl) ?? activityCover('idea', idea.title);
+}
+
+export function postCover(post: { title: string; coverUrl?: string | null }) {
+  if (!post.coverUrl) return { ...activityCover('post', post.title), custom: false };
+  const preset = postCoverGallery.find(cover => cover.src === post.coverUrl);
+  return preset ? { ...preset, custom: false } : { src: post.coverUrl, tone: 'graphite' as const, custom: true };
 }

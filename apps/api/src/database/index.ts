@@ -49,6 +49,15 @@ export function openDatabase(path: string): Database {
       visitor_id TEXT NOT NULL,
       PRIMARY KEY (event_id, visitor_id)
     );
+    CREATE TABLE IF NOT EXISTS posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      cover_url TEXT,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS cover_uploads (
       id TEXT PRIMARY KEY,
       mime_type TEXT NOT NULL,

@@ -6,9 +6,9 @@ import { z } from 'zod';
 import type { Database } from '../../database/index.js';
 
 const idSchema = z.coerce.number().int().positive().max(2147483647);
-const kindSchema = z.enum(['events', 'ideas']);
+const kindSchema = z.enum(['events', 'ideas', 'blog']);
 const coverDirectory = fileURLToPath(new URL('../../../../web/public/covers/', import.meta.url));
-const fallbackCover = { events: 'event-ribbon.jpg', ideas: 'cover-ideas-paper.webp' } as const;
+const fallbackCover = { events: 'event-ribbon.jpg', ideas: 'cover-ideas-paper.webp', blog: 'project-paper.jpg' } as const;
 const fontFile = {
   medium: fileURLToPath(new URL('../../../assets/fonts/SpaceGrotesk-Medium.ttf', import.meta.url)),
   bold: fileURLToPath(new URL('../../../assets/fonts/SpaceGrotesk-Bold.ttf', import.meta.url)),
@@ -48,7 +48,7 @@ function displayDate(value: string | null) {
   }).format(date);
 }
 
-async function coverBytes(db: Database, kind: 'events' | 'ideas', coverUrl: string | null) {
+async function coverBytes(db: Database, kind: 'events' | 'ideas' | 'blog', coverUrl: string | null) {
   if (coverUrl && /^\/api\/covers\/[a-f0-9-]{36}$/.test(coverUrl)) {
     const upload = db.prepare('SELECT data FROM cover_uploads WHERE id=?').get(coverUrl.slice('/api/covers/'.length)) as { data: string } | undefined;
     if (upload) return Buffer.from(upload.data, 'base64');
@@ -57,7 +57,7 @@ async function coverBytes(db: Database, kind: 'events' | 'ideas', coverUrl: stri
   return readFile(`${coverDirectory}${filename}`);
 }
 
-async function shareImage(bytes: Buffer, kind: 'events' | 'ideas', record: ShareRecord) {
+async function shareImage(bytes: Buffer, kind: 'events' | 'ideas' | 'blog', record: ShareRecord) {
   const roundedMask = Buffer.from('<svg width="538" height="538"><rect width="538" height="538" rx="17" fill="#fff"/></svg>');
   const cover = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize(538, 538, { fit: 'cover' })
     .composite([{ input: roundedMask, blend: 'dest-in' }]).png().toBuffer();
@@ -65,11 +65,11 @@ async function shareImage(bytes: Buffer, kind: 'events' | 'ideas', record: Share
   let title = await textImage(record.title, 58, 510, { bold: true });
   if (title.info.height > 275) title = await textImage(record.title, 58, 510, { bold: true, height: 275 });
   const date = displayDate(record.date);
-  const dateLine = kind === 'events' ? date ?? 'Termin folgt' : `Idee · ${date ?? 'GSO Engineering Lab'}`;
+  const dateLine = kind === 'events' ? date ?? 'Termin folgt' : kind === 'ideas' ? `Idee · ${date ?? 'GSO Engineering Lab'}` : `Blog · ${date ?? 'GSO Engineering Lab'}`;
   const detailLine = kind === 'events'
     ? [record.startTime && `${record.startTime}${record.endTime ? ` – ${record.endTime}` : ''} Uhr`, record.location && `Raum ${record.location}`]
       .filter(Boolean).join(' · ') || 'GSO Engineering Lab'
-    : 'Gemeinsam Ideen möglich machen.';
+    : kind === 'ideas' ? 'Gemeinsam Ideen möglich machen.' : 'Aus dem GSO Engineering Lab.';
   const dateText = await textImage(dateLine, 29, 510, { bold: true });
   const detailText = await textImage(detailLine, 21, 510, { color: '#aaa9aa' });
   const decoration = Buffer.from(`<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
@@ -97,8 +97,11 @@ export function mountSocialPreviews(app: Express, db: Database) {
     const record = kind.data === 'events'
       ? db.prepare(`SELECT title,cover_url AS "coverUrl",planned_date AS date,start_time AS "startTime",
           end_time AS "endTime",general_location AS location FROM events WHERE id=? AND hidden=0`).get(id.data) as ShareRecord | undefined
-      : db.prepare(`SELECT title,cover_url AS "coverUrl",created_at AS date,NULL AS "startTime",
-          NULL AS "endTime",NULL AS location FROM ideas WHERE id=? AND hidden=0`).get(id.data) as ShareRecord | undefined;
+      : kind.data === 'ideas'
+        ? db.prepare(`SELECT title,cover_url AS "coverUrl",created_at AS date,NULL AS "startTime",
+            NULL AS "endTime",NULL AS location FROM ideas WHERE id=? AND hidden=0`).get(id.data) as ShareRecord | undefined
+        : db.prepare(`SELECT title,cover_url AS "coverUrl",created_at AS date,NULL AS "startTime",
+            NULL AS "endTime",NULL AS location FROM posts WHERE id=? AND hidden=0`).get(id.data) as ShareRecord | undefined;
     if (!record) { response.status(404).end(); return; }
     try {
       const image = await shareImage(await coverBytes(db, kind.data, record.coverUrl), kind.data, record);

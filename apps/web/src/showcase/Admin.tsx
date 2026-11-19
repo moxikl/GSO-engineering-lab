@@ -1,12 +1,12 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
-import { eventCover, ideaCover } from '../activity-covers';
+import { eventCover, ideaCover, postCover } from '../activity-covers';
 import { CoverPicker } from './CoverPicker';
 import { Icon } from '../shared/icon';
 import { DateField, TimeField } from '../shared/date-time';
 import { useResource } from '../shared/use-resource';
-import { eventDetailSchema, eventsSchema, ideaDetailSchema, ideasSchema, type Event, type Idea } from './data';
+import { eventDetailSchema, eventsSchema, ideaDetailSchema, ideasSchema, postDetailSchema, postsSchema, type Event, type Idea, type Post } from './data';
 
 const AdminInterests = lazy(() => import('./AdminInterests'));
 
@@ -24,6 +24,8 @@ const text = {
     preview: 'Vorschau', cancel: 'Abbrechen', dateHint: 'Ein Termin ist optional. Wenn du ihn einträgst, gib auch Beginn und Ende an.',
     invalid: 'Bitte prüfe Titel, Beschreibung und Termin. Das Ende muss nach dem Beginn liegen.', session: 'Deine Sitzung ist abgelaufen. Melde dich erneut an.',
     intro: 'Alles an einem Ort veröffentlichen und aktualisieren.', back: 'Zur Website', loading: 'Lädt …', loadError: 'Inhalte konnten nicht geladen werden.', retry: 'Erneut versuchen',
+    blog: 'Blog', newPost: 'Beitrag erstellen', noPosts: 'Noch keine Beiträge veröffentlicht.', postText: 'Text',
+    postHint: 'Leere Zeilen trennen Absätze. Eine Zeile, die mit „## “ beginnt, wird eine Zwischenüberschrift.',
   },
   en: { admin: 'Manage', login: 'Admin access', loginHint: 'Sign in with the admin password to manage events and ideas.', password: 'Password', signIn: 'Sign in', signOut: 'Sign out',
     setup: 'Set up admin access', setupHint: 'Set ADMIN_PASSWORD (at least 16 characters) and ADMIN_SESSION_SECRET (at least 32 characters) for the API, then restart it.',
@@ -35,6 +37,8 @@ const text = {
     preview: 'Preview', cancel: 'Cancel', dateHint: 'The date is optional. If you set one, add both a start and end time.',
     invalid: 'Check the title, description and schedule. The end must follow the start.', session: 'Your session expired. Sign in again.',
     intro: 'Publish and update everything in one place.', back: 'Back to website', loading: 'Loading …', loadError: 'Could not load the content.', retry: 'Try again',
+    blog: 'Blog', newPost: 'New post', noPosts: 'No posts published yet.', postText: 'Text',
+    postHint: 'Blank lines separate paragraphs. A line starting with "## " becomes a subheading.',
   },
 } as const;
 
@@ -64,42 +68,49 @@ function AdminHome({ language }: { language: Language }) {
   const t = text[language];
   const events = useResource('/api/events', eventsSchema);
   const ideas = useResource('/api/ideas', ideasSchema);
+  const posts = useResource('/api/blog', postsSchema);
   const [error, setError] = useState('');
-  async function remove(kind: 'events' | 'ideas', id: number) {
-    const title = kind === 'events' ? t.events : t.ideas;
-    if (!window.confirm(language === 'de' ? `${title.slice(0, -1)} wirklich entfernen?` : `Remove this ${kind === 'events' ? 'event' : 'idea'}?`)) return;
+  async function remove(kind: 'events' | 'ideas' | 'posts', id: number) {
+    const confirmText = kind === 'events' ? language === 'de' ? 'Event wirklich entfernen?' : 'Remove this event?'
+      : kind === 'ideas' ? language === 'de' ? 'Idee wirklich entfernen?' : 'Remove this idea?'
+        : language === 'de' ? 'Beitrag wirklich entfernen?' : 'Remove this post?';
+    if (!window.confirm(confirmText)) return;
     setError('');
     try {
       const response = await fetch(`/api/admin/${kind}/${id}`, { method: 'DELETE', signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error('Delete failed');
-      if (kind === 'events') events.retry(); else ideas.retry();
+      if (kind === 'events') events.retry(); else if (kind === 'ideas') ideas.retry(); else posts.retry();
     } catch { setError(language === 'de' ? 'Konnte nicht entfernt werden. Bitte erneut versuchen.' : 'Could not remove it. Please try again.'); }
   }
   return <>
-    <div className="admin-heading"><div><h1>{t.admin}</h1><p>{t.intro}</p></div><Link className="admin-primary" to="/admin/events/new"><Icon name="plus" size={18} />{t.newEvent}</Link></div>
+    <div className="admin-heading"><div><h1>{t.admin}</h1><p>{t.intro}</p></div><div className="admin-create-actions"><Link className="admin-primary" to="/admin/events/new"><Icon name="plus" size={18} />{t.newEvent}</Link><Link className="admin-secondary" to="/admin/blog/new"><Icon name="pencil" size={18} />{t.newPost}</Link></div></div>
     {error && <p className="admin-error" role="alert">{error}</p>}
     <Link className="onboarding-secondary" to="/admin/interests">{language === 'de' ? 'Wünsche fürs Lab' : 'Wishes for the Lab'}</Link>
     <div className="admin-lists">
       <section><h2>{t.events}</h2>{events.data ? events.data.events.length ? <ul>{events.data.events.map(event => <li key={event.id}><img src={eventCover(event).src} alt="" width="56" height="56" /><span>{event.title}</span><Link to={`/admin/events/${event.id}/edit`}>{t.edit}<Icon name="arrow-right" size={16} /></Link><button type="button" className="admin-remove" onClick={() => void remove('events', event.id)}>{language === 'de' ? 'Entfernen' : 'Remove'}</button></li>)}</ul> : <p>{t.noEvents}</p> : <AdminLoadState language={language} loading={events.loading} retry={events.retry} />}</section>
       <section><h2>{t.ideas}</h2>{ideas.data ? ideas.data.ideas.length ? <ul>{ideas.data.ideas.map(idea => <li key={idea.id}><img src={ideaCover(idea).src} alt="" width="56" height="56" /><span>{idea.title}</span><Link to={`/admin/ideas/${idea.id}/edit`}>{t.edit}<Icon name="arrow-right" size={16} /></Link><button type="button" className="admin-remove" onClick={() => void remove('ideas', idea.id)}>{language === 'de' ? 'Entfernen' : 'Remove'}</button></li>)}</ul> : <p>{t.noIdeas}</p> : <AdminLoadState language={language} loading={ideas.loading} retry={ideas.retry} />}</section>
+      <section><h2>{t.blog}</h2>{posts.data ? posts.data.posts.length ? <ul>{posts.data.posts.map(post => <li key={post.id}><img src={postCover(post).src} alt="" width="56" height="56" /><span>{post.title}</span><Link to={`/admin/blog/${post.id}/edit`}>{t.edit}<Icon name="arrow-right" size={16} /></Link><button type="button" className="admin-remove" onClick={() => void remove('posts', post.id)}>{language === 'de' ? 'Entfernen' : 'Remove'}</button></li>)}</ul> : <p>{t.noPosts}</p> : <AdminLoadState language={language} loading={posts.loading} retry={posts.retry} />}</section>
     </div>
   </>;
 }
 
-function AdminForm({ language, kind, item }: { language: Language; kind: 'event' | 'idea'; item?: Event | Idea }) {
+function AdminForm({ language, kind, item }: { language: Language; kind: 'event' | 'idea' | 'post'; item?: Event | Idea | Post }) {
   const t = text[language];
   const navigate = useNavigate();
   const edit = Boolean(item);
   const [title, setTitle] = useState(item?.title ?? '');
   const event = kind === 'event' && item && 'placeType' in item ? item : undefined;
-  const [selectedCover, setSelectedCover] = useState<string | null>(event?.coverUrl ?? null);
+  const post = kind === 'post' && item ? item as Post : undefined;
+  const [selectedCover, setSelectedCover] = useState<string | null>(kind === 'post' ? post?.coverUrl ?? null : event?.coverUrl ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'invalid' | 'session' | 'error' | null>(null);
-  const cover = kind === 'event' ? eventCover({ title, coverUrl: selectedCover }) : ideaCover(item && 'voteCount' in item ? item : { title });
+  const cover = kind === 'event' ? eventCover({ title, coverUrl: selectedCover }) : kind === 'post' ? postCover({ title, coverUrl: selectedCover }) : ideaCover(item && 'voteCount' in item ? item : { title });
   async function submit(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault(); setError(null);
     const values = new FormData(submission.currentTarget);
-    const body = kind === 'idea' ? { title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim() } : {
+    const body = kind === 'idea' ? { title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim() } : kind === 'post' ? {
+      title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim(), coverUrl: selectedCover ?? cover.src,
+    } : {
       title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim(),
       plannedDate: values.get('plannedDate') || null, endDate: values.get('endDate') || null,
       startTime: values.get('startTime') || null, endTime: values.get('endTime') || null,
@@ -109,24 +120,26 @@ function AdminForm({ language, kind, item }: { language: Language; kind: 'event'
     if (!body.title || !body.description || (kind === 'event' && !body.generalLocation) || (kind === 'event' && 'plannedDate' in body && ((body.plannedDate || body.startTime || body.endTime) && !(body.plannedDate && body.startTime && body.endTime) || Boolean(body.startTime && body.endTime && !body.endDate && body.endTime <= body.startTime)))) { setError('invalid'); return; }
     setBusy(true);
     try {
-      const response = await fetch(`/api/admin/${kind === 'event' ? 'events' : 'ideas'}${edit ? `/${item!.id}` : ''}`, {
+      const collection = kind === 'event' ? 'events' : kind === 'post' ? 'posts' : 'ideas';
+      const response = await fetch(`/api/admin/${collection}${edit ? `/${item!.id}` : ''}`, {
         method: edit ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) { setError(response.status === 401 ? 'session' : response.status === 400 ? 'invalid' : 'error'); return; }
       const saved = saveSchema.parse(await response.json());
-      navigate(`/${kind === 'event' ? 'events' : 'ideas'}/${saved.id}`);
+      navigate(`/${kind === 'event' ? 'events' : kind === 'post' ? 'blog' : 'ideas'}/${saved.id}`);
     } catch { setError('error'); } finally { setBusy(false); }
   }
-  return <div className="admin-editor"><Link to="/admin" className="admin-back"><Icon name="arrow-left" size={17} />{t.overview}</Link><div className="admin-editor-grid"><aside><img src={cover.src} alt="" width="480" height="480" decoding="async" /><p>{t.preview}</p></aside><form onSubmit={submit} aria-busy={busy}><h1>{edit ? t.edit : t.newEvent}</h1><label className="admin-title"><span className="sr-only">{t.title}</span><input name="title" value={title} onChange={change => setTitle(change.target.value)} maxLength={120} required placeholder={t.title} /></label>{kind === 'event' && <><div className="admin-schedule"><div className="admin-schedule-row"><Icon name="calendar" size={19} /><DateField name="plannedDate" label={t.date} language={language} defaultValue={event?.plannedDate ?? ''} /><DateField name="endDate" label={`${t.endDate} · ${t.optional}`} language={language} defaultValue={event?.endDate ?? ''} /></div><div className="admin-schedule-row"><Icon name="clock" size={19} /><TimeField name="startTime" label={t.start} language={language} defaultValue={event?.startTime?.slice(0, 5) ?? ''} /><TimeField name="endTime" label={t.end} language={language} defaultValue={event?.endTime?.slice(0, 5) ?? ''} /></div></div><p className="admin-hint">{t.dateHint}</p><div className="admin-location"><Icon name="pin" size={19} /><label>{t.location}<input name="generalLocation" maxLength={30} defaultValue={event?.generalLocation === 'GSO' ? '' : event?.generalLocation ?? ''} placeholder="C001" required /></label></div><CoverPicker language={language} value={selectedCover} onChange={setSelectedCover} /><label className="admin-category">{t.category}<select name="category" defaultValue={event?.category ?? 'OTHER'}><option value="OTHER">Event</option><option value="WORKSHOP">Workshop</option><option value="TALK">Talk</option><option value="BUILD_NIGHT">Build Night</option><option value="STUDY_SESSION">Study Session</option><option value="HACKATHON">Hackathon</option><option value="SOCIAL">Social</option></select></label></>}<label className="admin-description">{t.description}<textarea name="description" required maxLength={kind === 'event' ? 12000 : 5000} rows={8} defaultValue={item?.description ?? ''} /></label>{error && <p role="alert" className="admin-error">{t[error]}</p>}<div className="admin-form-actions"><button className="admin-primary" disabled={busy}>{busy ? t.saving : edit ? t.update : t.save}</button><Link to="/admin">{t.cancel}</Link></div></form></div></div>;
+  return <div className="admin-editor"><Link to="/admin" className="admin-back"><Icon name="arrow-left" size={17} />{t.overview}</Link><div className="admin-editor-grid"><aside><img src={cover.src} alt="" width="480" height="480" decoding="async" /><p>{t.preview}</p></aside><form onSubmit={submit} aria-busy={busy}><h1>{edit ? t.edit : kind === 'post' ? t.newPost : t.newEvent}</h1><label className="admin-title"><span className="sr-only">{t.title}</span><input name="title" value={title} onChange={change => setTitle(change.target.value)} maxLength={120} required placeholder={t.title} /></label>{kind === 'event' && <><div className="admin-schedule"><div className="admin-schedule-row"><Icon name="calendar" size={19} /><DateField name="plannedDate" label={t.date} language={language} defaultValue={event?.plannedDate ?? ''} /><DateField name="endDate" label={`${t.endDate} · ${t.optional}`} language={language} defaultValue={event?.endDate ?? ''} /></div><div className="admin-schedule-row"><Icon name="clock" size={19} /><TimeField name="startTime" label={t.start} language={language} defaultValue={event?.startTime?.slice(0, 5) ?? ''} /><TimeField name="endTime" label={t.end} language={language} defaultValue={event?.endTime?.slice(0, 5) ?? ''} /></div></div><p className="admin-hint">{t.dateHint}</p><div className="admin-location"><Icon name="pin" size={19} /><label>{t.location}<input name="generalLocation" maxLength={30} defaultValue={event?.generalLocation === 'GSO' ? '' : event?.generalLocation ?? ''} placeholder="C001" required /></label></div></>}{kind !== 'idea' && <CoverPicker language={language} value={selectedCover} onChange={setSelectedCover} />}{kind === 'event' && <label className="admin-category">{t.category}<select name="category" defaultValue={event?.category ?? 'OTHER'}><option value="OTHER">Event</option><option value="WORKSHOP">Workshop</option><option value="TALK">Talk</option><option value="BUILD_NIGHT">Build Night</option><option value="STUDY_SESSION">Study Session</option><option value="HACKATHON">Hackathon</option><option value="SOCIAL">Social</option></select></label>}<label className="admin-description">{kind === 'post' ? t.postText : t.description}<textarea name="description" required maxLength={kind === 'event' ? 12000 : kind === 'post' ? 20000 : 5000} rows={kind === 'post' ? 16 : 8} defaultValue={item?.description ?? ''} /></label>{kind === 'post' && <p className="admin-hint">{t.postHint}</p>}{error && <p role="alert" className="admin-error">{t[error]}</p>}<div className="admin-form-actions"><button className="admin-primary" disabled={busy}>{busy ? t.saving : edit ? t.update : t.save}</button><Link to="/admin">{t.cancel}</Link></div></form></div></div>;
 }
 
-function AdminEdit({ language, kind }: { language: Language; kind: 'event' | 'idea' }) {
+function AdminEdit({ language, kind }: { language: Language; kind: 'event' | 'idea' | 'post' }) {
   const { id } = useParams();
   const event = useResource(kind === 'event' ? `/api/events/${encodeURIComponent(id ?? '')}` : null, eventDetailSchema);
   const idea = useResource(kind === 'idea' ? `/api/ideas/${encodeURIComponent(id ?? '')}` : null, ideaDetailSchema);
-  const item = kind === 'event' ? event.data?.event : idea.data?.idea;
+  const post = useResource(kind === 'post' ? `/api/blog/${encodeURIComponent(id ?? '')}` : null, postDetailSchema);
+  const item = kind === 'event' ? event.data?.event : kind === 'idea' ? idea.data?.idea : post.data?.post;
   if (!item) {
-    const current = kind === 'event' ? event : idea;
+    const current = kind === 'event' ? event : kind === 'idea' ? idea : post;
     return <div className="admin-loading"><p role={current.loading ? 'status' : 'alert'}>{current.loading ? text[language].loading : text[language].error}</p>{!current.loading && <button className="admin-secondary" type="button" onClick={current.retry}>{language === 'de' ? 'Erneut versuchen' : 'Try again'}</button>}</div>;
   }
   return <AdminForm key={`${kind}-${item.id}`} kind={kind} language={language} item={item} />;
@@ -145,5 +158,5 @@ export default function Admin({ language }: { language: Language }) {
   if (signingOut) return <div className="admin-loading"><p role="status">{t.loading}</p></div>;
   if (!session.data) return <div className="admin-loading"><AdminLoadState language={language} loading={session.loading} retry={session.retry} /></div>;
   if (!session.data.authenticated) return <AdminLogin language={language} configured={session.data.configured} refresh={session.retry} />;
-  return <div className="admin-shell"><div className="admin-topline"><Link to="/admin"><Icon name="settings" size={17} />{t.admin}</Link><button type="button" onClick={() => void logout()}>{t.signOut}</button></div><Suspense fallback={<p role="status">{t.loading}</p>}><Routes><Route path="interests" element={<AdminInterests language={language} onUnauthorized={session.retry} />} /><Route index element={<AdminHome language={language} />} /><Route path="events/new" element={<AdminForm language={language} kind="event" />} /><Route path="events/:id/edit" element={<AdminEdit language={language} kind="event" />} /><Route path="ideas/:id/edit" element={<AdminEdit language={language} kind="idea" />} /></Routes></Suspense></div>;
+  return <div className="admin-shell"><div className="admin-topline"><Link to="/admin"><Icon name="settings" size={17} />{t.admin}</Link><button type="button" onClick={() => void logout()}>{t.signOut}</button></div><Suspense fallback={<p role="status">{t.loading}</p>}><Routes><Route path="interests" element={<AdminInterests language={language} onUnauthorized={session.retry} />} /><Route index element={<AdminHome language={language} />} /><Route path="events/new" element={<AdminForm language={language} kind="event" />} /><Route path="events/:id/edit" element={<AdminEdit language={language} kind="event" />} /><Route path="ideas/:id/edit" element={<AdminEdit language={language} kind="idea" />} /><Route path="blog/new" element={<AdminForm language={language} kind="post" />} /><Route path="blog/:id/edit" element={<AdminEdit language={language} kind="post" />} /></Routes></Suspense></div>;
 }

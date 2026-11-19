@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'home' | 'calendar' | 'event' | 'project' | 'idea' | 'season' | 'user' | 'plus' | 'arrow-left' | 'arrow-right' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'clock' | 'pin' | 'check' | 'compass' | 'people' | 'settings' | 'link' | 'spark' | 'list' | 'close';
+export type IconName = 'home' | 'calendar' | 'event' | 'project' | 'idea' | 'season' | 'user' | 'plus' | 'arrow-left' | 'arrow-right' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'clock' | 'pin' | 'check' | 'compass' | 'people' | 'settings' | 'link' | 'spark' | 'list' | 'close' | 'pencil';
 
 const paths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z"/><path d="M9 21v-7h6v7"/></>,
@@ -26,6 +26,7 @@ const paths: Record<IconName, ReactNode> = {
   spark: <path d="m12 2 1.8 7.2L21 11l-7.2 1.8L12 20l-1.8-7.2L3 11l7.2-1.8L12 2Z"/>,
   list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h2M3 12h2M3 18h2"/></>,
   close: <path d="M5 5 19 19M19 5 5 19"/>,
+  pencil: <><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></>,
 };
 
 export function Icon({ name, size = 18, className = '' }: { name: IconName; size?: number; className?: string }) {

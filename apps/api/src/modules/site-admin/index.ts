@@ -11,6 +11,7 @@ const id = z.coerce.number().int().positive().max(2147483647);
 const gallery = ['/covers/event-ribbon.jpg', '/covers/event-chrome.jpg', '/covers/event-glass.jpg', '/covers/project-paper.jpg', '/covers/project-amber.jpg', '/covers/project-structure.jpg', '/covers/cover-robotics.webp', '/covers/cover-circuit-riso.webp', '/covers/cover-glass-loop.webp', '/covers/cover-ideas-paper.webp'];
 const coverInput = z.string().refine(value => gallery.includes(value) || /^\/api\/covers\/[a-f0-9-]{36}$/.test(value));
 const ideaInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(5000) }).strict();
+const postInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(20000), coverUrl: coverInput.nullable().default(null) }).strict();
 const eventInput = z.object({
   title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(12000),
   category: z.enum(['TALK', 'WORKSHOP', 'BUILD_NIGHT', 'STUDY_SESSION', 'HACKATHON', 'SOCIAL', 'OTHER']).default('OTHER'),
@@ -152,6 +153,31 @@ export function mountSiteAdmin(app: Express, db: Database) {
     const parsedId = id.safeParse(request.params.id);
     if (!parsedId.success) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
     const result = db.prepare('UPDATE events SET hidden=1,updated_at=? WHERE id=? AND hidden=0')
+      .run(new Date().toISOString(), parsedId.data);
+    if (!result.changes) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
+    response.json({ id: parsedId.data });
+  });
+
+  app.post('/api/admin/posts', trustedOrigin, requireAdmin, (request, response) => {
+    const parsed = postInput.safeParse(request.body);
+    if (!parsed.success) { response.status(400).json({ error: 'INVALID_POST' }); return; }
+    const now = new Date().toISOString();
+    const result = db.prepare('INSERT INTO posts(title,description,cover_url,created_at,updated_at) VALUES(?,?,?,?,?)')
+      .run(parsed.data.title, parsed.data.description, parsed.data.coverUrl, now, now);
+    response.status(201).json({ id: Number(result.lastInsertRowid) });
+  });
+  app.patch('/api/admin/posts/:id', trustedOrigin, requireAdmin, (request, response) => {
+    const parsedId = id.safeParse(request.params.id); const parsed = postInput.safeParse(request.body);
+    if (!parsedId.success || !parsed.success) { response.status(400).json({ error: 'INVALID_POST' }); return; }
+    const result = db.prepare('UPDATE posts SET title=?,description=?,cover_url=?,updated_at=? WHERE id=? AND hidden=0')
+      .run(parsed.data.title, parsed.data.description, parsed.data.coverUrl, new Date().toISOString(), parsedId.data);
+    if (!result.changes) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
+    response.json({ id: parsedId.data });
+  });
+  app.delete('/api/admin/posts/:id', trustedOrigin, requireAdmin, (request, response) => {
+    const parsedId = id.safeParse(request.params.id);
+    if (!parsedId.success) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
+    const result = db.prepare('UPDATE posts SET hidden=1,updated_at=? WHERE id=? AND hidden=0')
       .run(new Date().toISOString(), parsedId.data);
     if (!result.changes) { response.status(404).json({ error: 'NOT_FOUND' }); return; }
     response.json({ id: parsedId.data });

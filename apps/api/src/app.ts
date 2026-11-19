@@ -3,6 +3,7 @@ import type { Database } from './database/index.js';
 import { mountSiteAdmin } from './modules/site-admin/index.js';
 import { mountIdeas } from './modules/ideas/index.js';
 import { mountPublicEvents } from './modules/public-events/index.js';
+import { mountBlog } from './modules/blog/index.js';
 import { mountSocialPreviews } from './modules/social-preview/index.js';
 import { mountOnboarding } from './modules/onboarding/index.js';
 
@@ -17,6 +18,7 @@ export function createApp(db: Database) {
   mountOnboarding(app, db, requireAdmin);
   mountIdeas(app, db);
   mountPublicEvents(app, db);
+  mountBlog(app, db);
   mountSocialPreviews(app, db);
   app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
   const handleError: ErrorRequestHandler = (error, _request, response, _next) => {
