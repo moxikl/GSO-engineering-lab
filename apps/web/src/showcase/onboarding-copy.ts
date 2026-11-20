@@ -23,6 +23,7 @@ export const copy = {
   de: {
     welcome: 'Was möchtest du im Lab machen?', intro: 'Deine Wünsche helfen uns, die nächsten Workshops und Projekte zu planen. Deine Antworten sieht das Lab-Team. Name und Kontakt sind freiwillig.',
     scope: 'Vier kurze Fragen: Themen, Motivation, Erfahrung und Format.', scopeContact: 'Kontakt ist freiwillig. Danach prüfst du deine Antworten.',
+    timeEstimate: '≈ 2 Minuten · ohne Anmeldung', contactOptional: 'Kontakt · freiwillig',
     start: 'Starten oder fortsetzen', close: 'Zur Website', next: 'Weiter', back: 'Zurück', skip: 'Überspringen', edit: 'Ändern',
     topics: 'Was interessiert dich gerade?', motivation: 'Was reizt dich an diesen Themen?', motivationEmpty: 'Was möchtest du im Lab finden?', experience: 'Was hast du schon ausprobiert?', format: 'Wie möchtest du mitmachen?', contact: 'Dürfen wir dich zu Lab-Aktivitäten einladen?', review: 'Deine Wünsche fürs Lab',
     choose3: 'Wähle bis zu drei Themen. Du kannst diese Frage auch überspringen.', choose2: 'Wähle bis zu zwei. Oder erzähl es in deinen eigenen Worten.', formatsHelp: 'Bis zu zwei Formate. „Erst einmal umschauen“ steht für sich.', experienceHelp: 'Schulprojekte und kleine Experimente zählen auch. Weitere Angaben sind freiwillig.',
@@ -41,6 +42,7 @@ export const copy = {
   en: {
     welcome: 'What would you like to do at the Lab?', intro: 'Your wishes help us plan the next workshops and projects. The Lab team can see your answers. Name and contact are optional.',
     scope: 'Four short questions: topics, motivation, experience and format.', scopeContact: 'Contact is optional. Then you review your answers.',
+    timeEstimate: '≈ 2 minutes · no sign-up', contactOptional: 'Contact · optional',
     start: 'Start or continue', close: 'Back to website', next: 'Continue', back: 'Back', skip: 'Skip', edit: 'Edit',
     topics: 'What interests you right now?', motivation: 'What draws you to these topics?', motivationEmpty: 'What would you like to find at the Lab?', experience: 'What have you tried so far?', format: 'How would you like to take part?', contact: 'May we invite you to Lab activities?', review: 'Your wishes for the Lab',
     choose3: 'Choose up to three topics. You can also skip this question.', choose2: 'Choose up to two. Or tell us in your own words.', formatsHelp: 'Up to two formats. “Just exploring” stands on its own.', experienceHelp: 'School projects and small experiments count too. Further details are optional.',
