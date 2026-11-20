@@ -37,6 +37,11 @@ export function eventDate(value: string, language: 'de' | 'en', options: Intl.Da
 export function ideaDate(value: string, language: 'de' | 'en') {
   return new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium' }).format(new Date(value));
 }
+export function readingTime(description: string, language: 'de' | 'en') {
+  const words = description.trim().split(/\s+/).filter(Boolean).length;
+  const minutes = Math.max(1, Math.round(words / 180));
+  return language === 'de' ? `${minutes} Min. Lesezeit` : `${minutes} min read`;
+}
 export function eventIsPast(event: Event) {
   if (event.status === 'COMPLETED' || event.status === 'CANCELLED') return true;
   const lastDate = event.endDate ?? event.plannedDate;

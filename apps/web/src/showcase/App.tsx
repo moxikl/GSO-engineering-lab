@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams, useSear
 import { activityCover, eventCover, ideaCover, postCover, uploadedCoverTone, type CoverTone } from '../activity-covers';
 import { Icon } from '../shared/icon';
 import { useResource } from '../shared/use-resource';
-import { eventDate, eventDetailSchema, eventIsPast, eventsSchema, ideaDate, ideaDetailSchema, ideasSchema, postDetailSchema, postsSchema, type Event, type Idea, type Post } from './data';
+import { eventDate, eventDetailSchema, eventIsPast, eventsSchema, ideaDate, ideaDetailSchema, ideasSchema, postDetailSchema, postsSchema, readingTime, type Event, type Idea, type Post } from './data';
 import { NewIdea, VoteButton } from './PublicIdeas';
 import { GoingButton } from './GoingButton';
 
@@ -23,12 +23,6 @@ function useCoverTone(cover: ReturnType<typeof eventCover>) {
       if (cover.custom) setSampled({ src: cover.src, tone: uploadedCoverTone(image) });
     },
   };
-}
-
-function readingTime(description: string, language: Language) {
-  const words = description.trim().split(/\s+/).filter(Boolean).length;
-  const minutes = Math.max(1, Math.round(words / 180));
-  return language === 'de' ? `${minutes} Min. Lesezeit` : `${minutes} min read`;
 }
 
 function postBlocks(description: string) {

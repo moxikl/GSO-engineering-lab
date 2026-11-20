@@ -81,6 +81,7 @@ test('public ideas and direct admin event management', async ({ page }) => {
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('listitem').filter({ hasText: `${marker} event` }).getByRole('button', { name: 'Entfernen' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: `${marker} event` })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Ideen/ }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('listitem').filter({ hasText: `${marker} idea` }).getByRole('button', { name: 'Entfernen' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: `${marker} idea` })).toHaveCount(0);
@@ -113,11 +114,16 @@ test('admin publishes a blog post that appears across the public site', async ({
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await page.getByRole('link', { name: 'Beitrag erstellen' }).click();
   await page.getByPlaceholder('Titel').fill(`${marker} post`);
+  await expect(page.locator('.admin-editor aside .idea-form-preview strong')).toHaveText(`${marker} post`);
   await page.getByRole('button', { name: 'Vorlage 1', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Text' }).fill('Erster Absatz aus dem Lab.\n\n## Zwischenüberschrift\n\nZweiter Absatz mit etwas mehr Text für die Zeilenklemme.');
+  await page.getByRole('textbox', { name: 'Text' }).fill('Erster Absatz aus dem Lab.');
+  await page.getByRole('button', { name: '## Zwischenüberschrift' }).click();
+  await page.getByRole('textbox', { name: 'Text' }).pressSequentially('Was wir gebaut haben');
+  await page.getByRole('button', { name: '¶ Absatz' }).click();
+  await page.getByRole('textbox', { name: 'Text' }).pressSequentially('Zweiter Absatz mit etwas mehr Text für die Zeilenklemme.');
   await page.getByRole('button', { name: 'Veröffentlichen' }).click();
   await expect(page.getByRole('heading', { name: `${marker} post` })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Zwischenüberschrift' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Was wir gebaut haben' })).toBeVisible();
   const postPath = new URL(page.url()).pathname;
   expect(postPath).toMatch(/^\/blog\/\d+$/);
   const postHtml = await page.request.get(postPath).then(response => response.text());
@@ -128,6 +134,7 @@ test('admin publishes a blog post that appears across the public site', async ({
   await page.goto('/blog');
   await expect(page.getByRole('link', { name: new RegExp(`${marker} post`) })).toBeVisible();
   await page.goto('/admin');
+  await page.getByRole('button', { name: /^Blog/ }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('listitem').filter({ hasText: `${marker} post` }).getByRole('button', { name: 'Entfernen' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: `${marker} post` })).toHaveCount(0);
