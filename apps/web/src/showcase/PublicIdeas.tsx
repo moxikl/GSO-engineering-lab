@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../shared/icon';
 import { suggestPoster, type PosterTemplate } from '../../../api/src/shared/posters';
 import { CoverArtwork, PosterChoices } from './CoverArtwork';
-import { showPrivacyDraft } from './Legal';
 import type { Idea } from './data';
 
 type Language = 'de' | 'en';
@@ -117,9 +116,9 @@ export function NewIdea({ language }: { language: Language }) {
             {de ? 'Deine Idee wird öffentlich. Bitte gib keine fremden Kontaktdaten oder Namen an.'
               : 'Your idea will be public. Please leave out other people’s names and contact details.'}
           </p>
-          {showPrivacyDraft && <Link className="legal-inline-link" to="/datenschutz" target="_blank" rel="noopener">
+          <Link className="legal-inline-link" to="/datenschutz" target="_blank" rel="noopener">
             {de ? 'Datenschutz' : 'Privacy'}
-          </Link>}
+          </Link>
           {error && <p className="admin-error" role="alert">{error}</p>}
           <button className="solid-action" disabled={busy || !title.trim() || !description.trim()}>
             {busy ? de ? 'Wird veröffentlicht …' : 'Publishing …' : de ? 'Idee veröffentlichen' : 'Publish idea'}

@@ -10,7 +10,7 @@ import { GoingButton } from './GoingButton';
 import { readStorage, writeStorage } from '../shared/safe-storage';
 import { CoverArtwork } from './CoverArtwork';
 import { LabPosters } from './LabPosters';
-import { Legal, showPrivacyDraft } from './Legal';
+import { Legal } from './Legal';
 import { OnboardingInvitation } from './OnboardingInvitation';
 
 const Onboarding = lazy(() => import('./Onboarding'));
@@ -323,7 +323,7 @@ export function ShowcaseApp() {
           <Route path="/onboarding" element={<Onboarding language={language} />} />
           <Route path="/onboarding/manage/:version" element={<Onboarding language={language} />} />
           <Route path="/impressum" element={<Legal page="impressum" />} />
-          {showPrivacyDraft && <Route path="/datenschutz" element={<Legal page="datenschutz" />} />}
+          <Route path="/datenschutz" element={<Legal page="datenschutz" />} />
           <Route path="/admin/*" element={<Admin language={language} />} />
           <Route path="*" element={<div className="collection-page"><h1>{t.notFound}</h1><Link to="/events">{t.discover}</Link></div>} />
         </Routes>
@@ -345,7 +345,7 @@ export function ShowcaseApp() {
         </nav>
         <nav aria-label={language === 'de' ? 'Rechtliches' : 'Legal'}>
           <Link to="/impressum">{language === 'de' ? 'Impressum' : 'Legal notice'}</Link>
-          {showPrivacyDraft && <Link to="/datenschutz">{language === 'de' ? 'Datenschutz' : 'Privacy'}</Link>}
+          <Link to="/datenschutz">{language === 'de' ? 'Datenschutz' : 'Privacy'}</Link>
         </nav>
       </div>
     </footer>

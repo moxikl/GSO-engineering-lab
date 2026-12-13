@@ -2,14 +2,10 @@ import { Link } from 'react-router-dom';
 
 const contact = 'matvii.k4@gso.schule.koeln';
 
-// The privacy notice still needs the actual server retention and processor terms.
-export const showPrivacyDraft = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
-
 export function Legal({ page }: { page: 'impressum' | 'datenschutz' }) {
   const isPrivacy = page === 'datenschutz';
   return <article className="legal-page" lang="de">
     <h1>{isPrivacy ? 'Datenschutzerklärung' : 'Impressum'}</h1>
-    {isPrivacy && <p className="legal-draft">Entwurf zur Prüfung</p>}
     <section>
       <h2>{isPrivacy ? 'Verantwortlicher' : 'Anbieter nach § 18 Abs. 1 MStV'}</h2>
       <p>GSO Engineering Lab ist eine eigenständige Initiative von Schüler:innen in Köln.</p>
@@ -21,7 +17,7 @@ export function Legal({ page }: { page: 'impressum' | 'datenschutz' }) {
         <a href={`mailto:${contact}`}>{contact}</a>
       </address>
     </section>
-    {isPrivacy ? <PrivacyDetails /> : showPrivacyDraft && <p><Link to="/datenschutz">Datenschutzerklärung</Link></p>}
+    {isPrivacy ? <PrivacyDetails /> : <p><Link to="/datenschutz">Datenschutzerklärung</Link></p>}
   </article>;
 }
 
@@ -31,7 +27,7 @@ function PrivacyDetails() {
       <h2>Aufruf der Website und Cloudflare</h2>
       <p>
         Die Website läuft auf einem eigenen Server und ist über Cloudflare Tunnel erreichbar.
-        Cloudflare verarbeitet beim Aufruf technische Daten wie IP-Adresse, Zeitpunkt,
+        Cloudflare, Inc. (USA) verarbeitet beim Aufruf technische Daten wie IP-Adresse, Zeitpunkt,
         aufgerufene URL und HTTP-Header. Der Dienst leitet Anfragen an den Server weiter und
         schützt die Website vor Angriffen. Für öffentliche Schreibzugriffe begrenzt der Server
         die Anzahl der Anfragen, unter anderem anhand der IP-Adresse.
@@ -45,7 +41,13 @@ function PrivacyDetails() {
           Data Processing Addendum von Cloudflare
         </a>.
       </p>
-      <p>Die Speicherdauer von Protokollen und Sicherungskopien wird anhand der Serverkonfiguration ergänzt.</p>
+      <p>
+        Die Webanwendung führt kein dauerhaftes Zugriffsprotokoll in ihrer Datenbank.
+        Bei einer Ratenbegrenzung hält sie die Kennung und den Zähler im Arbeitsspeicher.
+        Der Eintrag verfällt nach dem jeweiligen Zeitfenster und wird beim nächsten Aufruf
+        der Begrenzung oder beim Neustart entfernt. Die Speicherdauer bei Cloudflare
+        hängt von der jeweiligen Funktion ab.
+      </p>
       <p>
         Bei Verbindungsfehlern können unterstützte Browser über Cloudflares Network Error
         Logging einen technischen Fehlerbericht an Cloudflare senden. Die Berichte dienen
@@ -65,7 +67,8 @@ function PrivacyDetails() {
         sichtbar zu machen und Veranstaltungen zu planen. Hierin liegt das berechtigte
         Interesse nach Art. 6 Abs. 1 lit. f DSGVO. Eine Stimme oder Teilnahme-Markierung
         kannst du mit demselben Browser zurücknehmen. Administrativ ausgeblendete Beiträge
-        bleiben in der Datenbank. Bei Anfragen zu deinen Daten hilft dir die oben genannte
+        bleiben in der Datenbank. Das Ablaufdatum des Cookies löscht die dazugehörigen
+        Stimmen und Markierungen in der Datenbank nicht. Bei Anfragen zu deinen Daten hilft dir die oben genannte
         Kontaktadresse.
       </p>
     </section>
@@ -73,7 +76,9 @@ function PrivacyDetails() {
       <h2>Freiwillige Umfrage</h2>
       <p>
         Deine Antworten helfen bei der Planung von Workshops und Projekten. Freitext, ein
-        Projektlink und dein Name sind freiwillig. Wenn du einer Einladung zustimmst, speichert
+        Projektlink und dein Name sind freiwillig. Die Verarbeitung der Antworten dient
+        der bedarfsgerechten Planung des Labs (Art. 6 Abs. 1 lit. f DSGVO).
+        Wenn du einer Einladung zustimmst, speichert
         der Server auch die von dir angegebene E-Mail-Adresse oder deinen Discord-Namen sowie
         den Zeitpunkt der Zustimmung. Die Kontaktdaten werden für passende Einladungen verarbeitet
         (Art. 6 Abs. 1 lit. a DSGVO).
@@ -82,8 +87,8 @@ function PrivacyDetails() {
         Deine Antworten sind nur über den geschützten Verwaltungsbereich und mit deinem
         persönlichen Zugang abrufbar. Nach dem Absenden oder einer gespeicherten Änderung
         werden die Antworten und der Zugang nach 180 Tagen zur Löschung fällig. Im selben
-        Browser oder mit deinem privaten Link
-        kannst du Antworten ansehen, ändern oder löschen. Um die Zustimmung zu Einladungen
+        Browser oder mit deinem privaten Link kannst du Antworten ansehen, ändern oder
+        löschen. Um die Zustimmung zu Einladungen
         zu widerrufen, entferne den Kontakt und speichere erneut oder schreibe an die
         Kontaktadresse. Der Widerruf wirkt für die Zukunft.
       </p>
@@ -110,7 +115,7 @@ function PrivacyDetails() {
       <p>
         Die Speicherung und der Zugriff für die jeweils ausdrücklich gewählte Funktion
         richten sich nach § 25 Abs. 2 Nr. 2 TDDDG, soweit sie dafür unbedingt erforderlich
-        sind. Die Speicherung für die Umfragestatistik ist gesondert zu prüfen.
+        sind.
       </p>
     </section>
     <section>
