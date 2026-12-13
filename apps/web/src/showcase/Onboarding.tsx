@@ -6,6 +6,7 @@ import { INVITATION_KEY, storageAvailable, writeStorage } from '../shared/safe-s
 import { clearDraft, metric, newSubmission, onboardingRequest, persistDraft, readDraft, regularSession, RequestError, safeReturnTo, setRegularSession, skipQuestion, stepFrom, type Draft } from './onboarding-state';
 import { copy, labels, optionLabel } from './onboarding-copy';
 import { Icon, type IconName } from '../shared/icon';
+import { showPrivacyDraft } from './Legal';
 
 const topicIcons: Record<string, IconName> = {
   ai: 'spark', robotics: 'robot', web: 'code', games: 'gamepad', electronics: 'chip', security: 'shield', other: 'idea',
@@ -275,7 +276,7 @@ export default function Onboarding({ language }: { language: Language }) {
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
     {screen === 'welcome' && <>
       <p className="onboarding-estimate">{t.timeEstimate}</p>
-      <p className="onboarding-lead">{t.intro}</p>
+      <p className="onboarding-lead">{t.intro}{showPrivacyDraft && <> <Link to="/datenschutz">{language === 'de' ? 'Datenschutz' : 'Privacy'}</Link></>}</p>
       <button type="button" className="onboarding-primary" disabled={busy || now < retryAt} onClick={() => void startAgain()}>
         {busy ? t.loading : t.start} <Icon name="arrow-right" />
       </button>

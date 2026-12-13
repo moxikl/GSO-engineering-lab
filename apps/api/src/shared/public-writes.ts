@@ -1,4 +1,27 @@
-import type { RequestHandler } from 'express';
+import { randomBytes } from 'node:crypto';
+import type { RequestHandler, Response } from 'express';
+
+export function readVisitorCookie(name: string): RequestHandler {
+  return (request, response, next) => {
+    const cookie = request.headers.cookie?.split(';').map(part => part.trim())
+      .find(part => part.startsWith(`${name}=`))?.slice(name.length + 1);
+    if (cookie && /^[a-f0-9]{32}$/.test(cookie)) response.locals.visitorId = cookie;
+    next();
+  };
+}
+
+export function participationVisitor(response: Response, name: string, path: string): string {
+  if (response.locals.visitorId) return response.locals.visitorId;
+  const visitorId = randomBytes(16).toString('hex');
+  response.cookie(name, visitorId, {
+    path,
+    httpOnly: true,
+    sameSite: 'strict',
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+    secure: process.env.NODE_ENV === 'production',
+  });
+  return visitorId;
+}
 
 export const trustedOrigin: RequestHandler = (request, response, next) => {
   const origin = request.get('origin');

@@ -10,7 +10,7 @@ import { GoingButton } from './GoingButton';
 import { readStorage, writeStorage } from '../shared/safe-storage';
 import { CoverArtwork } from './CoverArtwork';
 import { LabPosters } from './LabPosters';
-import { HostedBy } from './HostedBy';
+import { Legal, showPrivacyDraft } from './Legal';
 import { OnboardingInvitation } from './OnboardingInvitation';
 
 const Onboarding = lazy(() => import('./Onboarding'));
@@ -259,7 +259,11 @@ export function ShowcaseApp() {
   }, [mobileMenu]);
   const mainRef = useRef<HTMLElement>(null);
   const previousPath = useRef(location.pathname);
-  useEffect(() => { document.documentElement.lang = language; writeStorage('local', 'lab-language', language); }, [language]);
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  function chooseLanguage(next: Language) {
+    setLanguage(next);
+    writeStorage('local', 'lab-language', next);
+  }
   useEffect(() => { setMobileMenu(false); if (previousPath.current !== location.pathname) { mainRef.current?.focus({ preventScroll: true }); window.scrollTo(0, 0); previousPath.current = location.pathname; } }, [location.pathname]);
   const t = words[language];
   const admin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
@@ -292,9 +296,9 @@ export function ShowcaseApp() {
         <div className="showcase-tools">
           <div className="language-switch" role="group" aria-label={language === 'de' ? 'Sprache' : 'Language'}>
             <Icon name="season" size={18} />
-            <button type="button" aria-pressed={language === 'de'} onClick={() => setLanguage('de')}>DE</button>
+            <button type="button" aria-pressed={language === 'de'} onClick={() => chooseLanguage('de')}>DE</button>
             <span aria-hidden="true">/</span>
-            <button type="button" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>EN</button>
+            <button type="button" aria-pressed={language === 'en'} onClick={() => chooseLanguage('en')}>EN</button>
           </div>
           {joinLink}
           <button type="button" ref={menuRef} className="mobile-menu-button" aria-label={language === 'de' ? 'Menü' : 'Menu'}
@@ -304,7 +308,46 @@ export function ShowcaseApp() {
         </div>
       </div>
     </header>
-    <main id="main" ref={mainRef} tabIndex={-1}><Suspense fallback={<p className="showcase-load" role="status">{language === 'de' ? 'Lädt …' : 'Loading …'}</p>}><Routes><Route path="/" element={<Landing language={language} />} /><Route path="/home" element={<Navigate to="/" replace />} /><Route path="/events" element={<EventsIndex language={language} />} /><Route path="/events/:id" element={<EventDetail language={language} />} /><Route path="/ideas" element={<IdeasIndex language={language} />} /><Route path="/ideas/new" element={<NewIdea language={language} />} /><Route path="/ideas/:id" element={<IdeaDetail language={language} />} /><Route path="/blog" element={<BlogIndex language={language} />} /><Route path="/blog/:id" element={<BlogDetail language={language} />} /><Route path="/onboarding" element={<Onboarding key={location.pathname} language={language} />} /><Route path="/onboarding/manage/:version" element={<Onboarding key={location.pathname} language={language} />} /><Route path="/admin/*" element={<Admin language={language} />} /><Route path="*" element={<div className="collection-page"><h1>{t.notFound}</h1><Link to="/events">{t.discover}</Link></div>} /></Routes></Suspense></main>
-    <footer className="showcase-footer"><div><Link to="/" className="footer-brand">GSO <strong>Lab</strong></Link><span>{t.tagline}</span></div><div className="footer-side"><nav aria-label={language === 'de' ? 'Footer-Navigation' : 'Footer navigation'}><Link to="/events">{t.events}</Link><Link to="/ideas">{t.ideas}</Link><Link to="/blog">{t.blog}</Link><Link to="/onboarding" state={{ returnTo: location.pathname + location.search }}>{language === 'de' ? 'Erzähl uns von deinen Interessen' : 'Tell us about your interests'}</Link></nav><HostedBy language={language} /></div></footer>
+    <main id="main" ref={mainRef} tabIndex={-1}>
+      <Suspense fallback={<p className="showcase-load" role="status">{language === 'de' ? 'Lädt …' : 'Loading …'}</p>}>
+        <Routes>
+          <Route path="/" element={<Landing language={language} />} />
+          <Route path="/home" element={<Navigate to="/" replace />} />
+          <Route path="/events" element={<EventsIndex language={language} />} />
+          <Route path="/events/:id" element={<EventDetail language={language} />} />
+          <Route path="/ideas" element={<IdeasIndex language={language} />} />
+          <Route path="/ideas/new" element={<NewIdea language={language} />} />
+          <Route path="/ideas/:id" element={<IdeaDetail language={language} />} />
+          <Route path="/blog" element={<BlogIndex language={language} />} />
+          <Route path="/blog/:id" element={<BlogDetail language={language} />} />
+          <Route path="/onboarding" element={<Onboarding language={language} />} />
+          <Route path="/onboarding/manage/:version" element={<Onboarding language={language} />} />
+          <Route path="/impressum" element={<Legal page="impressum" />} />
+          {showPrivacyDraft && <Route path="/datenschutz" element={<Legal page="datenschutz" />} />}
+          <Route path="/admin/*" element={<Admin language={language} />} />
+          <Route path="*" element={<div className="collection-page"><h1>{t.notFound}</h1><Link to="/events">{t.discover}</Link></div>} />
+        </Routes>
+      </Suspense>
+    </main>
+    <footer className="showcase-footer">
+      <div>
+        <Link to="/" className="footer-brand">GSO <strong>Lab</strong></Link>
+        <span>{t.tagline}</span>
+      </div>
+      <div className="footer-side">
+        <nav aria-label={language === 'de' ? 'Footer-Navigation' : 'Footer navigation'}>
+          <Link to="/events">{t.events}</Link>
+          <Link to="/ideas">{t.ideas}</Link>
+          <Link to="/blog">{t.blog}</Link>
+          <Link to="/onboarding" state={{ returnTo: location.pathname + location.search }}>
+            {language === 'de' ? 'Erzähl uns von deinen Interessen' : 'Tell us about your interests'}
+          </Link>
+        </nav>
+        <nav aria-label={language === 'de' ? 'Rechtliches' : 'Legal'}>
+          <Link to="/impressum">{language === 'de' ? 'Impressum' : 'Legal notice'}</Link>
+          {showPrivacyDraft && <Link to="/datenschutz">{language === 'de' ? 'Datenschutz' : 'Privacy'}</Link>}
+        </nav>
+      </div>
+    </footer>
   </div>;
 }
