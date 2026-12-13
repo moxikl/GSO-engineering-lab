@@ -2,13 +2,14 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { Express, Request, RequestHandler } from 'express';
 import type { Database } from '../../database/index.js';
 import { z } from 'zod';
+import { posterTemplates } from '../../shared/posters.js';
 import { trustedOrigin } from '../../shared/public-writes.js';
 
 const cookieName = 'gso_site_admin';
 const durationSeconds = 60 * 60 * 24 * 7;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const id = z.coerce.number().int().positive().max(2147483647);
-const gallery = ['/covers/event-ribbon.jpg', '/covers/event-chrome.jpg', '/covers/event-glass.jpg', '/covers/project-paper.jpg', '/covers/project-amber.jpg', '/covers/project-structure.jpg', '/covers/cover-robotics.webp', '/covers/cover-circuit-riso.webp', '/covers/cover-glass-loop.webp', '/covers/cover-ideas-paper.webp'];
+const gallery = [...posterTemplates.map(poster => poster.src), '/covers/event-ribbon.jpg', '/covers/event-chrome.jpg', '/covers/event-glass.jpg', '/covers/project-paper.jpg', '/covers/project-amber.jpg', '/covers/project-structure.jpg', '/covers/cover-robotics.webp', '/covers/cover-circuit-riso.webp', '/covers/cover-glass-loop.webp', '/covers/cover-ideas-paper.webp'];
 const coverInput = z.string().refine(value => gallery.includes(value) || /^\/api\/covers\/[a-f0-9-]{36}$/.test(value));
 const ideaInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(5000) }).strict();
 const postInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(20000), coverUrl: coverInput.nullable().default(null) }).strict();

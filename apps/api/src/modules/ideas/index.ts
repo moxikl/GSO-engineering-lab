@@ -1,10 +1,12 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Express, RequestHandler } from 'express';
 import type { Database } from '../../database/index.js';
 import { z } from 'zod';
 import { trustedOrigin, limitWrites } from '../../shared/public-writes.js';
+import { posterTemplates, suggestPoster } from '../../shared/posters.js';
 
-const ideaCovers = ['/covers/cover-ideas-paper.webp', '/covers/cover-circuit-riso.webp', '/covers/event-glass.jpg',
+const ideaCovers = [...posterTemplates.map(poster => poster.src),
+  '/covers/cover-ideas-paper.webp', '/covers/cover-circuit-riso.webp', '/covers/event-glass.jpg',
   '/covers/event-ribbon.jpg', '/covers/project-amber.jpg', '/covers/project-structure.jpg',
   '/covers/cover-glass-loop.webp', '/covers/event-chrome.jpg', '/covers/project-paper.jpg'] as const;
 const content = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(5000),
@@ -39,7 +41,7 @@ export function mountIdeas(app: Express, db: Database) {
     const input = content.safeParse(request.body);
     if (!input.success) { response.status(400).json({ error: 'INVALID_IDEA' }); return; }
     const now = new Date().toISOString();
-    const coverUrl = input.data.coverUrl ?? ideaCovers[randomInt(ideaCovers.length)]!;
+    const coverUrl = input.data.coverUrl ?? suggestPoster(input.data.title).src;
     const idea = db.prepare(`INSERT INTO ideas(title,description,cover_url,created_at,updated_at) VALUES(?,?,?,?,?)
       RETURNING id,title,description,cover_url AS "coverUrl",created_at AS "createdAt",updated_at AS "updatedAt"`)
       .get(input.data.title, input.data.description, coverUrl, now, now);

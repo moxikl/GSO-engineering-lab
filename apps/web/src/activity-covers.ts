@@ -1,6 +1,6 @@
-type ActivityKind = 'event' | 'idea' | 'post';
+import { posterTemplates, suggestPoster } from '../../api/src/shared/posters';
 
-export const eventCoverGallery = [
+export const classicCovers = [
   { src: '/covers/event-ribbon.jpg', tone: 'teal' },
   { src: '/covers/event-chrome.jpg', tone: 'plum' },
   { src: '/covers/event-glass.jpg', tone: 'slate' },
@@ -13,7 +13,7 @@ export const eventCoverGallery = [
   { src: '/covers/cover-ideas-paper.webp', tone: 'amber' },
 ] as const;
 
-export type CoverTone = (typeof eventCoverGallery)[number]['tone'] | 'red';
+export type CoverTone = (typeof classicCovers)[number]['tone'] | 'poster';
 
 export function uploadedCoverTone(image: HTMLImageElement): CoverTone {
   const canvas = document.createElement('canvas');
@@ -41,53 +41,12 @@ export function uploadedCoverTone(image: HTMLImageElement): CoverTone {
   }
 }
 
-export const ideaCoverGallery = [eventCoverGallery[9], eventCoverGallery[7], eventCoverGallery[2], eventCoverGallery[0], eventCoverGallery[4], eventCoverGallery[5], eventCoverGallery[8], eventCoverGallery[1], eventCoverGallery[3]] as const;
-
-// Editorial-leaning order for blog posts; same cover set as events and ideas.
-export const postCoverGallery = [
-  { src: '/covers/project-paper.jpg', tone: 'blue' },
-  { src: '/covers/cover-ideas-paper.webp', tone: 'amber' },
-  { src: '/covers/event-glass.jpg', tone: 'slate' },
-  { src: '/covers/cover-circuit-riso.webp', tone: 'red' },
-  { src: '/covers/event-chrome.jpg', tone: 'plum' },
-  { src: '/covers/project-structure.jpg', tone: 'graphite' },
-  { src: '/covers/cover-glass-loop.webp', tone: 'teal' },
-  { src: '/covers/cover-robotics.webp', tone: 'blue' },
-  { src: '/covers/event-ribbon.jpg', tone: 'teal' },
-  { src: '/covers/project-amber.jpg', tone: 'amber' },
-] as const;
-
-const covers = {
-  event: eventCoverGallery,
-  idea: ideaCoverGallery,
-  post: postCoverGallery,
-} as const;
-
-// Existing ideas and events without a stored cover keep a deterministic fallback.
-export function activityCover(kind: ActivityKind, title: string) {
-  const key = title.trim().toLowerCase() || kind;
-  let hash = 2166136261;
-  for (const character of key) {
-    hash ^= character.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 16777619);
+export function activityCover({ title, coverUrl }: { title: string; coverUrl?: string | null }) {
+  if (coverUrl?.startsWith('/api/covers/')) {
+    return { src: coverUrl, tone: 'graphite' as const, custom: true };
   }
-  const options = covers[kind];
-  const mixed = Math.imul(hash ^ key.length, 0x9e3779b1);
-  return options[(mixed >>> 0) % options.length]!;
-}
-
-export function eventCover(event: { title: string; coverUrl?: string | null }) {
-  if (!event.coverUrl) return { ...activityCover('event', event.title), custom: false };
-  const preset = eventCoverGallery.find(cover => cover.src === event.coverUrl);
-  return preset ? { ...preset, custom: false } : { src: event.coverUrl, tone: 'graphite' as const, custom: true };
-}
-
-export function ideaCover(idea: { title: string; coverUrl?: string | null }) {
-  return ideaCoverGallery.find(cover => cover.src === idea.coverUrl) ?? activityCover('idea', idea.title);
-}
-
-export function postCover(post: { title: string; coverUrl?: string | null }) {
-  if (!post.coverUrl) return { ...activityCover('post', post.title), custom: false };
-  const preset = postCoverGallery.find(cover => cover.src === post.coverUrl);
-  return preset ? { ...preset, custom: false } : { src: post.coverUrl, tone: 'graphite' as const, custom: true };
+  const classic = classicCovers.find(cover => cover.src === coverUrl);
+  if (classic) return { ...classic, custom: false };
+  const poster = posterTemplates.find(option => option.src === coverUrl) ?? suggestPoster(title);
+  return { ...poster, tone: 'poster' as const, custom: false };
 }

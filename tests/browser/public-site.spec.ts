@@ -13,14 +13,46 @@ test.afterAll(() => {
   db.close();
 });
 
+test('poster prompts can be browsed on mobile and open an editable idea draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const sheet = page.waitForResponse(response => response.url().endsWith('/lab-posters.webp'));
+  await page.goto('/');
+  expect((await sheet).ok()).toBe(true);
+  const posters = page.getByRole('group', { name: 'Ideen für das Lab' });
+  await expect(posters.getByRole('button')).toHaveCount(9);
+  const build = posters.getByRole('button', { name: 'Idee ansehen: Build Night' });
+  await build.click();
+  await expect(page.getByRole('dialog', { name: 'Build Night' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(build).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(posters.getByRole('button')).toHaveCount(6);
+  await build.click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('dialog', { name: 'Hackathon' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nächste Idee' }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog', { name: 'Robotics' })).toBeVisible();
+  await page.getByRole('link', { name: 'Idee ausarbeiten' }).click();
+  await expect(page).toHaveURL(/\/ideas\/new$/);
+  const title = page.getByRole('textbox', { name: 'Deine Idee in einem Satz' });
+  await expect(title).toHaveValue('Robotics');
+  await expect(title).toBeEditable();
+  await expect(page.locator('.edit-poster img')).toHaveAttribute('src', '/covers/idea-robotics.webp');
+});
+
 test('public ideas and direct admin event management', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Technik ist besser, wenn wir sie gemeinsam machen.' })).toBeVisible();
-  await expect(page.locator('.landing-feature-copy').getByText('Eine Tech-Community an der GSO für gemeinsame Projekte, Events, Lernen und Austausch rund um moderne Technologien.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Engineering Lab' })).toBeVisible();
+  await expect(page.locator('.landing-feature-copy')).toContainText('Wir sind die Tech-Community an der GSO.');
   await expect(page.getByRole('link', { name: /Verwalten|Manage/ })).toHaveCount(0);
   await page.goto('/ideas');
   await page.getByRole('link', { name: 'Idee hinzufügen' }).click();
-  const selectedIdeaCover = await page.locator('.idea-form-preview img').getAttribute('src');
+  await page.getByRole('button', { name: 'Cover ändern' }).click();
+  await page.getByRole('button', { name: 'Elektronik' }).click();
+  const selectedIdeaCover = '/covers/idea-electronics.webp';
+  await expect(page.locator('.edit-poster img')).toHaveAttribute('src', selectedIdeaCover);
   const selectedIdeaTone = await page.locator('.public-idea-stage').getAttribute('data-tone');
   const selectedIdeaBackground = await page.locator('.showcase-app').evaluate(element => getComputedStyle(element).getPropertyValue('--page-bg').trim());
   await page.getByRole('textbox', { name: 'Deine Idee in einem Satz' }).fill(`${marker} idea`);
@@ -36,7 +68,8 @@ test('public ideas and direct admin event management', async ({ page }) => {
     headers: { 'x-forwarded-host': 'lab.example.org', 'x-forwarded-proto': 'https' },
   }).then(response => response.text());
   expect(forwardedIdeaHtml).toContain(`<meta property="og:image" content="https://lab.example.org/api/share${ideaPath}/image.jpg?v=2-`);
-  await expect(page.locator('.idea-story .story-cover')).toHaveAttribute('src', selectedIdeaCover!);
+  await expect(page.locator('.idea-story .story-cover')).toHaveAttribute('src', selectedIdeaCover);
+  await expect(page.locator('.idea-story .cover-art-title')).toHaveText(`${marker} idea`);
   await expect(page.locator('.idea-story')).toHaveAttribute('data-tone', selectedIdeaTone!);
   expect(await page.locator('.showcase-app').evaluate(element => getComputedStyle(element).getPropertyValue('--page-bg').trim())).toBe(selectedIdeaBackground);
   await page.getByRole('button', { name: /Stimme geben/ }).click();
@@ -57,10 +90,11 @@ test('public ideas and direct admin event management', async ({ page }) => {
   await page.getByRole('dialog', { name: 'Beginn' }).getByRole('button', { name: '10:00' }).click();
   await page.locator('button[data-picker-name="endTime"]').click();
   await page.getByRole('dialog', { name: 'Ende' }).getByRole('button', { name: '12:00' }).click();
-  await page.getByRole('button', { name: 'Vorlage 7' }).click();
+  await page.getByRole('button', { name: 'Robotik', exact: true }).click();
   await page.getByRole('textbox', { name: 'Beschreibung' }).fill('Bring a laptop.');
   await page.getByRole('button', { name: 'Veröffentlichen' }).click();
   await expect(page.getByRole('heading', { name: `${marker} event` })).toBeVisible();
+  await expect(page.locator('.story-cover')).toHaveAttribute('src', '/covers/idea-robotics.webp');
   await expect(page.getByText('B102')).toBeVisible();
   await expect(page.getByText('In Planung')).toHaveCount(0);
   await page.goto('/events');
@@ -101,7 +135,9 @@ test('idea flow and admin form fit a narrow phone viewport', async ({ page }) =>
   await page.getByLabel('Passwort').fill('a-local-admin-password-for-browser-tests');
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await page.getByRole('link', { name: 'Event erstellen' }).click();
-  await expect(page.getByRole('button', { name: 'Vorlage 1', exact: true })).toBeVisible();
+  await page.getByPlaceholder('Titel').fill('Spiele programmieren');
+  await expect(page.locator('.admin-editor aside img')).toHaveAttribute('src', '/covers/idea-games.webp');
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('input[name="generalLocation"]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -115,6 +151,7 @@ test('admin publishes a blog post that appears across the public site', async ({
   await page.getByRole('link', { name: 'Beitrag erstellen' }).click();
   await page.getByPlaceholder('Titel').fill(`${marker} post`);
   await expect(page.locator('.admin-editor aside .idea-form-preview strong')).toHaveText(`${marker} post`);
+  await page.getByText('Weitere Motive', { exact: true }).click();
   await page.getByRole('button', { name: 'Vorlage 1', exact: true }).click();
   await page.getByRole('textbox', { name: 'Text' }).fill('Erster Absatz aus dem Lab.');
   await page.getByRole('button', { name: '## Zwischenüberschrift' }).click();
@@ -131,6 +168,7 @@ test('admin publishes a blog post that appears across the public site', async ({
   expect((await page.request.get(`/api/share${postPath}/image.jpg`)).headers()['content-type']).toContain('image/jpeg');
   await page.goto('/');
   await expect(page.getByRole('link', { name: new RegExp(`${marker} post`) }).first()).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Im Lab' })).toHaveCount(0);
   await page.goto('/blog');
   await expect(page.getByRole('link', { name: new RegExp(`${marker} post`) })).toBeVisible();
   await page.goto('/admin');
@@ -140,18 +178,62 @@ test('admin publishes a blog post that appears across the public site', async ({
   await expect(page.getByRole('listitem').filter({ hasText: `${marker} post` })).toHaveCount(0);
 });
 
-test('idea preview chooses one cover for the form', async ({ page }) => {
+test('idea artwork follows the title until a visitor selects a cover', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/ideas/new');
   const title = page.getByRole('textbox', { name: 'Deine Idee in einem Satz' });
-  const cover = page.locator('.idea-form-preview img');
-  const initialCover = await cover.getAttribute('src');
-  const initialTone = await page.locator('.public-idea-stage').getAttribute('data-tone');
-  expect(initialCover).not.toBeNull();
-  for (const letter of 'Robotik') {
-    await title.pressSequentially(letter);
-    await expect(cover).toHaveAttribute('src', initialCover!);
-    await expect(page.locator('.public-idea-stage')).toHaveAttribute('data-tone', initialTone!);
-  }
-  await title.blur();
-  await expect(cover).toHaveAttribute('src', initialCover!);
+  const picker = page.getByRole('button', { name: 'Cover ändern' });
+  const cover = picker.locator('img');
+  await expect(cover).toHaveAttribute('src', '/covers/idea-bulb.webp');
+  await title.fill('Einen Roboter bauen');
+  await expect(cover).toHaveAttribute('src', '/covers/idea-robotics.webp');
+  await picker.click();
+  await page.getByRole('button', { name: 'Design' }).click();
+  await expect(picker).toBeFocused();
+  await title.fill('Game Dev');
+  await expect(cover).toHaveAttribute('src', '/covers/idea-design.webp');
+  await expect(picker.locator('.cover-art-title')).toHaveText('Game Dev');
+  await picker.click();
+  await page.getByRole('button', { name: 'Passend zum Titel wählen' }).click();
+  await expect(cover).toHaveAttribute('src', '/covers/idea-games.webp');
+});
+
+test('landing links and keyboard navigation work on a small phone in English', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.route('**/api/events', route => route.fulfill({ json: { events: [] } }));
+  await page.route('**/api/ideas', route => route.fulfill({ json: { ideas: [] } }));
+  await page.route('**/api/blog', route => route.fulfill({ json: { posts: [] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Explore events' })).toHaveAttribute('href', '/events');
+  await expect(main.getByRole('link', { name: 'Share an idea' })).toHaveAttribute('href', '/ideas/new');
+  const directory = main.getByRole('navigation', { name: 'Inside the Lab' });
+  await expect(directory.getByRole('link')).toHaveCount(3);
+  const illustration = main.locator('.onboarding-invitation img');
+  await illustration.scrollIntoViewIfNeeded();
+  await expect(illustration).toHaveAttribute('src', '/club-session.webp');
+  await illustration.evaluate(image => (image as HTMLImageElement).decode());
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await main.getByRole('link', { name: 'Explore events' }).click();
+  await expect(main.getByRole('link', { name: 'Share an idea' })).toHaveAttribute('href', '/ideas/new');
+  await main.getByRole('button', { name: 'Past' }).click();
+  await expect(main.getByRole('heading', { name: 'No past events yet.' })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Share an idea' })).toHaveCount(0);
+
+  const menu = page.getByRole('button', { name: 'Menu' });
+  await menu.press('Enter');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(nav.getByRole('link', { name: 'Home' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(nav).toBeHidden();
+  await menu.click();
+  await nav.getByRole('link', { name: 'Blog' }).click();
+  await expect(nav).toBeHidden();
+  await page.getByRole('banner').getByRole('link', { name: 'Survey' }).click();
+  await expect(page.getByRole('button', { name: 'Start or continue' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to website' }).click();
+  await expect(page).toHaveURL(/\/blog$/);
 });

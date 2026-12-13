@@ -1,8 +1,15 @@
 import type { ReactNode } from 'react';
 
-export type IconName = 'home' | 'calendar' | 'event' | 'project' | 'idea' | 'season' | 'user' | 'plus' | 'arrow-left' | 'arrow-right' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'clock' | 'pin' | 'check' | 'compass' | 'people' | 'settings' | 'link' | 'spark' | 'list' | 'close' | 'pencil';
+export type IconName = 'heart' | 'home' | 'calendar' | 'event' | 'project' | 'idea' | 'season' | 'user' | 'plus' | 'arrow-left' | 'arrow-right' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'clock' | 'pin' | 'check' | 'compass' | 'people' | 'settings' | 'link' | 'spark' | 'list' | 'close' | 'pencil'
+  | 'robot' | 'gamepad' | 'chip' | 'shield' | 'code';
 
 const paths: Record<IconName, ReactNode> = {
+  robot: <><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3h-2M2 12v3M22 12v3M9 12v2M15 12v2"/></>,
+  gamepad: <><path d="M8 6h8c3 0 4 2 5 6l1 5a2.5 2.5 0 0 1-4.3 2L15 16H9l-2.7 3A2.5 2.5 0 0 1 2 17l1-5c1-4 2-6 5-6Z"/><path d="M6 11h4m-2-2v4m7-1h.1m2-2h.1"/></>,
+  chip: <><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></>,
+  shield: <path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Zm-3.5 9.5 2.5 2.5 5-5"/>,
+  code: <path d="m6 7-5 5 5 5m12-10 5 5-5 5M14 4l-4 16"/>,
+  heart: <path d="M12 21 3.8 12.5C-1 7 6 0 12 6c6-6 13 1 8.2 6.5Z"/>,
   home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z"/><path d="M9 21v-7h6v7"/></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 18h2"/></>,
   event: <><path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5Z"/><path d="M12 5v2M12 10v4M12 17v2" strokeDasharray="2 2"/></>,

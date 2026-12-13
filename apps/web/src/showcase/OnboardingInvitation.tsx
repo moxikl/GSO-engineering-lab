@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Icon } from '../shared/icon';
 import { INVITATION_KEY, readStorage, writeStorage } from '../shared/safe-storage';
 
 export function OnboardingInvitation({ language }: { language: 'de' | 'en' }) {
@@ -7,5 +8,20 @@ export function OnboardingInvitation({ language }: { language: 'de' | 'en' }) {
   if (hidden) return null;
   function dismiss() { writeStorage('local', INVITATION_KEY, 'dismissed'); setHidden(true); }
   const de = language === 'de';
-  return <section className="onboarding-invitation" aria-labelledby="invite-title"><div><span className="onboarding-eyebrow">{de ? 'Gestalte das Lab mit' : 'Shape the Lab with us'}</span><h2 id="invite-title">{de ? 'Was möchtest du im Lab machen?' : 'What would you like to do at the Lab?'}</h2><p>{de ? '≈ 2 Minuten · vier kurze Fragen.' : '≈ 2 minutes · four short questions.'}<br />{de ? 'Kontakt ist freiwillig. Danach prüfst du deine Antworten.' : 'Contact is optional. Then you review your answers.'}</p><div className="onboarding-actions"><Link className="onboarding-primary" to="/onboarding" state={{ returnTo: '/' }}>{de ? 'Loslegen' : 'Get started'} <span aria-hidden="true">↗</span></Link><button type="button" className="onboarding-quiet" onClick={dismiss}>{de ? 'Erst die Website ansehen' : 'Browse the website first'}</button></div></div><button type="button" className="onboarding-close" aria-label={de ? 'Einladung schließen' : 'Close invitation'} onClick={dismiss}>×</button></section>;
+  return <section className="onboarding-invitation" aria-labelledby="invite-title">
+    <img src="/club-session.webp" alt="" width="1170" height="780" loading="lazy" decoding="async" />
+    <div>
+      <h2 id="invite-title">{de ? 'Was willst du bauen?' : 'What do you want to build?'}</h2>
+      <p>{de
+        ? 'Eine App für die GSO? Einen eigenen Gameserver? Sag uns, worauf du Lust hast. Deine Antworten helfen uns, die nächsten Workshops zu planen.'
+        : 'An app for GSO? Your own game server? Tell us what you’re into. Your answers help us plan the next workshops.'}</p>
+      <p>{de ? 'Vier Fragen, etwa zwei Minuten. Kontaktdaten sind freiwillig.' : 'Four questions, about two minutes. Contact details are optional.'}</p>
+      <div className="onboarding-actions">
+        <Link className="onboarding-primary" to="/onboarding" state={{ returnTo: '/' }}>
+          {de ? 'Zur Umfrage' : 'Take the survey'} <Icon name="arrow-right" />
+        </Link>
+        <button type="button" className="onboarding-quiet" onClick={dismiss}>{de ? 'Erst die Website ansehen' : 'Browse the website first'}</button>
+      </div>
+    </div>
+  </section>;
 }

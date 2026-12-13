@@ -14,7 +14,11 @@ async function topicsOnly(page: Page) {
   for (const next of ['experience', 'format', 'contact', 'review']) { await button(page, 'Skip').click(); await expect(survey(page)).toHaveAttribute('data-step', next); }
   await expect(survey(page).getByRole('heading', { level: 1 })).toHaveText('Your wishes for the Lab');
 }
-async function save(page: Page) { await button(page, 'Send answers').click(); await expect(survey(page).getByRole('heading', { level: 1 })).toHaveText('Thank you. Your wishes are saved.'); }
+async function save(page: Page) { await button(page, 'Send answers').click(); await expect(survey(page).getByRole('heading', { level: 1 })).toHaveText('Answers saved'); }
+async function openSavedAnswers(page: Page) {
+  await survey(page).getByText('Manage answers', { exact: true }).click();
+  await expect(survey(page).locator('.onboarding-summary')).toBeVisible();
+}
 test.beforeEach(() => {
   const db = new DatabaseSync(resolve('test-results/public-site.sqlite'));
   db.exec('PRAGMA foreign_keys=ON; DELETE FROM onboarding_owners; DELETE FROM onboarding_runs; DELETE FROM onboarding_daily;'); db.close();
@@ -63,6 +67,7 @@ test('F02 newcomer path, optional wish and no accidental submit from Enter', asy
   await survey(page).getByLabel(/What would you like to try/).press('Enter');
   await expect(survey(page).getByRole('heading', { level: 1 })).toHaveText('What have you tried so far?');
   await button(page, 'Continue').click(); await button(page, 'A workshop with the basics').click(); await button(page, 'Continue').click(); await button(page, 'Skip').click(); await save(page);
+  await openSavedAnswers(page);
   await expect(survey(page)).toContainText('Build a small robot');
   const reply = await page.request.get('/api/onboarding/v1/response').then(r => r.json()); expect(reply.response.answers.contact.value).toBe('');
 });
@@ -73,6 +78,7 @@ test('F03 project path with safe link; changing branch clears inactive details a
   await survey(page).getByLabel(/HTTPS link/).fill('http://example.com'); await button(page, 'Continue').click();
   await expect(survey(page).getByRole('alert')).toContainText('HTTPS'); await expect(survey(page).getByLabel(/HTTPS link/)).toBeFocused();
   await survey(page).getByLabel(/HTTPS link/).fill('https://example.com/project'); await button(page, 'Continue').click(); await button(page, 'Skip').click(); await button(page, 'Skip').click(); await save(page);
+  await openSavedAnswers(page);
   expect(await page.evaluate(() => 'CANARY' in window)).toBe(false); await expect(survey(page).getByRole('link', { name: 'https://example.com/project' })).toHaveAttribute('rel', 'noopener noreferrer');
   await button(page, 'Edit answers').click(); await button(page, 'Skip').click();
   await button(page, 'Continue').click(); await survey(page).getByRole('radio', { name: 'I am just getting started' }).check();
@@ -83,7 +89,13 @@ test('F03 project path with safe link; changing branch clears inactive details a
 test('F04 all skipped and contact alone cannot submit', async ({ page }) => {
   await start(page); for (let i = 0; i < 4; i++) await button(page, 'Skip').click();
   await survey(page).getByLabel('Name · optional', { exact: true }).fill('Only a name'); await button(page, 'Continue').click();
-  await expect(button(page, 'Send answers')).toBeDisabled(); await expect(survey(page)).toContainText('You skipped all four questions');
+  await page.setViewportSize({ width: 390, height: 760 });
+  await expect(button(page, 'Send answers')).toBeDisabled();
+  await expect(survey(page).getByText(/You skipped all four questions/)).toBeInViewport({ ratio: 1 });
+  await button(page, 'Back to topics').click();
+  await button(page, 'AI').click();
+  await button(page, 'Back to review').click();
+  await expect(button(page, 'Send answers')).toBeEnabled();
 });
 test('F03 unfinished project URL stays plain text when browser history returns to Review', async ({ page }) => {
   await start(page); await topicsOnly(page);
@@ -104,7 +116,7 @@ test('F05 unchecked contact explicitly omitted; edit/revoke replaces contact', a
   expect((await page.request.get('/api/onboarding/v1/response').then(r => r.json())).response.answers.contact.value).toBe('');
 });
 test('F06 stale revision retains local choices and explicit reread shows current reply', async ({ page }) => {
-  await start(page); await topicsOnly(page); await save(page); await button(page, 'Edit answers').click();
+  await start(page); await topicsOnly(page); await save(page); await openSavedAnswers(page); await button(page, 'Edit answers').click();
   const current = await page.request.get('/api/onboarding/v1/response').then(r => r.json());
   current.response.answers.topics.choices = ['ai'];
   const result = await page.request.post('/api/onboarding/v1/response', { headers: { Origin: origin }, data: { submissionId: crypto.randomUUID(), expectedRevision: current.response.revision, answers: current.response.answers } }); expect(result.status()).toBe(200);
@@ -170,6 +182,73 @@ test('F11 keyboard, DE/EN/history, responsive layout and 44px targets', async ({
   await page.screenshot({ path: 'test-results/onboarding-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: 'test-results/onboarding-mobile.png', fullPage: true });
 });
+test('F11 survey actions stay reachable on a short screen and editing returns to review', async ({ page }) => {
+  await page.setViewportSize({ width: 614, height: 600 });
+  await page.goto('/ideas/new');
+  await page.getByRole('banner').getByRole('link', { name: 'Umfrage' }).click();
+  await expect(button(page, 'Starten oder fortsetzen')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Starten oder fortsetzen').click();
+  await expect(button(page, 'Andere Themen')).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'Weiter')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Andere Themen').click();
+  const other = survey(page).getByLabel(/Welche andere Richtung/);
+  await expect(other).toBeFocused();
+  await expect(other).toBeInViewport({ ratio: 1 });
+  await expect(other).toBeEditable();
+  await other.fill('Musik');
+  await button(page, 'Weiter').click();
+  for (const step of ['motivation', 'experience', 'format', 'contact']) {
+    await expect(survey(page)).toHaveAttribute('data-step', step);
+    await expect(button(page, 'Überspringen')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Überspringen').click();
+  }
+  await expect(button(page, 'Antworten senden')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Ändern: Themen').click();
+  await button(page, 'Robotik').click();
+  await button(page, 'Zur Übersicht').click();
+  await expect(survey(page)).toHaveAttribute('data-step', 'review');
+  await button(page, 'Antworten senden').click();
+  await expect(survey(page)).toHaveAttribute('data-step', 'saved');
+  await expect(survey(page).locator('.onboarding-summary')).toBeHidden();
+  await survey(page).getByText('Antworten verwalten', { exact: true }).click();
+  await expect(survey(page).locator('.onboarding-summary')).toBeVisible();
+  await expect(survey(page)).toContainText('Musik');
+  await expect(survey(page)).toContainText('Robotik');
+});
+
+test('saved survey keeps navigation on one line per link and private details closed until requested', async ({ page }) => {
+  await start(page);
+  await topicsOnly(page);
+  await save(page);
+  const saved = survey(page);
+  await expect(saved.locator('details[open]')).toHaveCount(0);
+  await expect(saved.getByRole('link', { name: 'View events' })).toHaveAttribute('href', '/events');
+  await expect(saved.getByRole('link', { name: 'Explore ideas' })).toHaveAttribute('href', '/ideas');
+  await page.getByRole('button', { name: 'DE', exact: true }).click();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 614, 807]) {
+    await page.setViewportSize({ width, height: 600 });
+    for (const name of ['Events ansehen', 'Ideen entdecken']) {
+      const link = saved.getByRole('link', { name });
+      await expect(link).toBeInViewport({ ratio: 1 });
+      const lines = await link.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element.lastChild!);
+        return range.getClientRects().length;
+      });
+      expect(lines).toBe(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await expect(button(page, 'Privaten Link kopieren')).toBeHidden();
+  await saved.getByText('Privaten Link sichern', { exact: true }).click();
+  await expect(saved.getByText(/Jeder mit dem Link/)).toBeVisible();
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await button(page, 'Privaten Link kopieren').click();
+  await expect(saved.getByRole('textbox')).toHaveValue(/\/onboarding\/manage\/v1#key=/);
+  await expect(saved.locator('.onboarding-summary')).toBeHidden();
+});
+
 test('F12 reload/history TTL/corrupt draft and completed invitation stays hidden', async ({ page }) => {
   await start(page); await topicsOnly(page); await page.reload(); await button(page, 'Start or continue').click(); await expect(button(page, 'Send answers')).toBeVisible(); await save(page);
   await page.goto('/'); await expect(page.locator('.onboarding-invitation')).toHaveCount(0);
@@ -190,6 +269,7 @@ test('F06 regression: delete conflict after successful submit can reread and del
   const latest = await page.request.get('/api/onboarding/v1/response').then(r => r.json());
   latest.response.answers.topics.choices = ['security'];
   expect((await page.request.post('/api/onboarding/v1/response', { headers: { Origin: origin }, data: { submissionId: crypto.randomUUID(), expectedRevision: 1, answers: latest.response.answers } })).status()).toBe(200);
+  await openSavedAnswers(page);
   await button(page, 'Delete answers').click(); await button(page, 'Permanently delete').click(); await expect(survey(page)).toContainText('changed since');
   await button(page, 'Read current answers').click(); await expect(survey(page)).toContainText('Security');
   await button(page, 'Delete answers').click(); await button(page, 'Permanently delete').click(); await expect(survey(page)).toHaveAttribute('data-step', 'deleted');
@@ -199,6 +279,7 @@ test('F05 valid permitted email can be revoked through the contact review step',
   for (const next of ['experience', 'format', 'contact']) { await button(page, 'Skip').click(); await expect(survey(page)).toHaveAttribute('data-step', next); }
   await survey(page).getByLabel('Name · optional', { exact: true }).fill('Ada'); await survey(page).getByLabel(/Address or Discord name/).fill('ada@example.com'); await survey(page).getByRole('checkbox').check(); await button(page, 'Continue').click(); await save(page);
   expect((await page.request.get('/api/onboarding/v1/response').then(r => r.json())).response.answers.contact.permission).toBe(true);
+  await openSavedAnswers(page);
   await button(page, 'Edit answers').click(); await topicsOnly(page); await save(page);
   expect((await page.request.get('/api/onboarding/v1/response').then(r => r.json())).response.answers.contact).toMatchObject({ name: '', value: '', permission: false });
 });

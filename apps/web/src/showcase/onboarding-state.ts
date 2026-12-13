@@ -14,7 +14,7 @@ export function readDraft(management: boolean, context: string) {
 }
 export function persistDraft(management: boolean, draft: Draft) { return writeStorage('session', draftKey(management, draft.context), JSON.stringify(draft)); }
 export function clearDraft(management: boolean, context: string) { removeStorage('session', draftKey(management, context)); }
-export function safeReturnTo(value: unknown) { return typeof value === 'string' && /^\/(?:$|events(?:\/\d+)?(?:\?view=past)?$|ideas(?:\/(?:\d+|new))?$)/.test(value) ? value : '/'; }
+export function safeReturnTo(value: unknown) { return typeof value === 'string' && /^\/(?:$|events(?:\/\d+)?(?:\?view=past)?$|ideas(?:\/(?:\d+|new))?$|blog(?:\/\d+)?$)/.test(value) ? value : '/'; }
 export function stepFrom(value: string | null): Step { return steps.find(step => step === value) ?? 'topics'; }
 export function skipQuestion(answers: Answers, step: Step): Answers {
   if (step === 'topics') return { ...answers, topics: { skip: true, choices: [], other: '' } };

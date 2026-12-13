@@ -4,11 +4,11 @@ import type { Express } from 'express';
 import sharp from 'sharp';
 import { z } from 'zod';
 import type { Database } from '../../database/index.js';
+import { posterTemplates, suggestPoster } from '../../shared/posters.js';
 
 const idSchema = z.coerce.number().int().positive().max(2147483647);
 const kindSchema = z.enum(['events', 'ideas', 'blog']);
 const coverDirectory = fileURLToPath(new URL('../../../../web/public/covers/', import.meta.url));
-const fallbackCover = { events: 'event-ribbon.jpg', ideas: 'cover-ideas-paper.webp', blog: 'project-paper.jpg' } as const;
 const fontFile = {
   medium: fileURLToPath(new URL('../../../assets/fonts/SpaceGrotesk-Medium.ttf', import.meta.url)),
   bold: fileURLToPath(new URL('../../../assets/fonts/SpaceGrotesk-Bold.ttf', import.meta.url)),
@@ -48,18 +48,24 @@ function displayDate(value: string | null) {
   }).format(date);
 }
 
-async function coverBytes(db: Database, kind: 'events' | 'ideas' | 'blog', coverUrl: string | null) {
+async function coverBytes(db: Database, { coverUrl, title }: ShareRecord) {
   if (coverUrl && /^\/api\/covers\/[a-f0-9-]{36}$/.test(coverUrl)) {
     const upload = db.prepare('SELECT data FROM cover_uploads WHERE id=?').get(coverUrl.slice('/api/covers/'.length)) as { data: string } | undefined;
     if (upload) return Buffer.from(upload.data, 'base64');
   }
-  const filename = coverUrl?.match(/^\/covers\/([a-z0-9-]+\.(?:jpg|png|webp))$/i)?.[1] ?? fallbackCover[kind];
+  const filename = coverUrl?.match(/^\/covers\/([a-z0-9-]+\.(?:jpg|png|webp))$/i)?.[1]
+    ?? suggestPoster(title).src.slice('/covers/'.length);
   return readFile(`${coverDirectory}${filename}`);
 }
 
 async function shareImage(bytes: Buffer, kind: 'events' | 'ideas' | 'blog', record: ShareRecord) {
   const roundedMask = Buffer.from('<svg width="538" height="538"><rect width="538" height="538" rx="17" fill="#fff"/></svg>');
-  const cover = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize(538, 538, { fit: 'cover' })
+  const image = sharp(bytes, { limitInputPixels: 40_000_000 }).rotate();
+  // The wide card places the title beside the illustration. Crop the poster's empty title area.
+  const poster = !record.coverUrl || posterTemplates.some(template => template.src === record.coverUrl);
+  if (poster) image.resize(670, 670).extract({ left: 66, top: 132, width: 538, height: 538 });
+  else image.resize(538, 538, { fit: 'cover' });
+  const cover = await image
     .composite([{ input: roundedMask, blend: 'dest-in' }]).png().toBuffer();
   const brand = await textImage('GSO Engineering Lab', 22, 470, { bold: true });
   let title = await textImage(record.title, 58, 510, { bold: true });
@@ -104,7 +110,7 @@ export function mountSocialPreviews(app: Express, db: Database) {
             NULL AS "endTime",NULL AS location FROM posts WHERE id=? AND hidden=0`).get(id.data) as ShareRecord | undefined;
     if (!record) { response.status(404).end(); return; }
     try {
-      const image = await shareImage(await coverBytes(db, kind.data, record.coverUrl), kind.data, record);
+      const image = await shareImage(await coverBytes(db, record), kind.data, record);
       response.set('Content-Type', 'image/jpeg');
       response.set('Cache-Control', 'public, max-age=300');
       response.set('X-Content-Type-Options', 'nosniff');

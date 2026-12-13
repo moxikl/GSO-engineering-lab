@@ -7,16 +7,13 @@ import { clearDraft, metric, newSubmission, onboardingRequest, persistDraft, rea
 import { copy, labels, optionLabel } from './onboarding-copy';
 import { Icon, type IconName } from '../shared/icon';
 
-// Decorative identity for each answer option; never part of the accessible name.
-const optionIcons: Record<string, IconName> = {
-  ai: 'spark', robotics: 'project', web: 'link', games: 'event', electronics: 'settings', security: 'check', other: 'idea',
-  basics: 'idea', build: 'pencil', solve: 'check', people: 'people', career: 'project',
-  workshop: 'idea', build_night: 'settings', talk: 'event', project: 'project', browsing: 'compass',
+const topicIcons: Record<string, IconName> = {
+  ai: 'spark', robotics: 'robot', web: 'code', games: 'gamepad', electronics: 'chip', security: 'shield', other: 'idea',
 };
 
 function AnswerSummary({ answers: a, language, edit }: { answers: Answers; language: Language; edit?: (step: Step) => void }) {
   const t = copy[language];
-  return <dl className="onboarding-summary">{(['topics', 'motivation', 'experience', 'format'] as const).map(question => <div key={question}><dt>{labels[language][question]}{edit && <button type="button" className="onboarding-quiet" onClick={() => edit(question)} aria-label={`${t.edit}: ${labels[language][question]}`}>{t.edit}</button>}</dt><dd>{a[question].skip ? t.skipped : question === 'experience' ? <>{optionLabel(language, a.experience.level ?? '')}{a.experience.wish && <p>{a.experience.wish}</p>}{a.experience.example && <p>{a.experience.example}</p>}{a.experience.url && (safeProjectUrl(a.experience.url) ? <a href={safeProjectUrl(a.experience.url)!} target="_blank" rel="noopener noreferrer">{a.experience.url}</a> : <p>{a.experience.url}</p>)}</> : <>{a[question].choices.map(value => optionLabel(language, value, question)).join(' · ')}{question === 'topics' && a.topics.other && <p>{a.topics.other}</p>}{question === 'motivation' && a.motivation.text && <p>{a.motivation.text}</p>}</>}</dd></div>)}<div><dt>{labels[language].contact}{edit && <button type="button" className="onboarding-quiet" onClick={() => edit('contact')}>{t.edit}</button>}</dt><dd>{a.contact.name && <p>{a.contact.name}</p>}{a.contact.permission && a.contact.value ? <>{a.contact.channel === 'email' ? 'Email' : 'Discord'}: {a.contact.value}<p>{t.permission}</p></> : t.noContact}</dd></div></dl>;
+  return <dl className="onboarding-summary">{(['topics', 'motivation', 'experience', 'format'] as const).map(question => <div key={question}><dt>{labels[language][question]}{edit && <button type="button" className="onboarding-quiet" onClick={() => edit(question)} aria-label={`${t.edit}: ${labels[language][question]}`}>{t.edit}</button>}</dt><dd>{a[question].skip ? t.skipped : question === 'experience' ? <>{optionLabel(language, a.experience.level ?? '')}{a.experience.wish && <p>{a.experience.wish}</p>}{a.experience.example && <p>{a.experience.example}</p>}{a.experience.url && (safeProjectUrl(a.experience.url) ? <a href={safeProjectUrl(a.experience.url)!} target="_blank" rel="noopener noreferrer">{a.experience.url}</a> : <p>{a.experience.url}</p>)}</> : <>{a[question].choices.map(value => optionLabel(language, value, question)).join(' · ')}{question === 'topics' && a.topics.other && <p>{a.topics.other}</p>}{question === 'motivation' && a.motivation.text && <p>{a.motivation.text}</p>}</>}</dd></div>)}<div><dt>{labels[language].contact}{edit && <button type="button" className="onboarding-quiet" aria-label={t.edit + ": " + labels[language].contact} onClick={() => edit('contact')}>{t.edit}</button>}</dt><dd>{a.contact.name && <p>{a.contact.name}</p>}{a.contact.permission && a.contact.value ? <>{a.contact.channel === 'email' ? 'Email' : 'Discord'}: {a.contact.value}<p>{t.permission}</p></> : t.noContact}</dd></div></dl>;
 }
 
 export default function Onboarding({ language }: { language: Language }) {
@@ -49,6 +46,7 @@ export default function Onboarding({ language }: { language: Language }) {
   const [copied, setCopied] = useState(false);
   const [persistent, setPersistent] = useState(() => storageAvailable('session'));
   const heading = useRef<HTMLHeadingElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const wasConfirming = useRef(false);
@@ -58,16 +56,17 @@ export default function Onboarding({ language }: { language: Language }) {
 
   function commit(next: Draft) { draftRef.current = next; setDraft(next); if (!persistDraft(management, next)) setPersistent(false); }
   function change(update: (current: Answers) => Answers) { if (!draftRef.current || draftRef.current.pending) return; commit({ ...draftRef.current, answers: update(draftRef.current.answers) }); setFieldError(null); }
-  function go(next: Step) {
+  const editing = step !== 'review' && location.state?.editing === true;
+  function go(next: Step, fromReview = false) {
     if (!draftRef.current || draftRef.current.pending) return;
-    commit({ ...draftRef.current, step: next }); setQuery({ step: next }); setFieldError(null); setError('');
+    commit({ ...draftRef.current, step: next }); setQuery({ step: next }, { state: { editing: fromReview } }); setFieldError(null); setError('');
   }
   function initialize(context: string, key: string | undefined, saved: Reply | null) {
     setSecret(key); setOwnerContext(context); if (!management && key) setRegularSession({ context, secret: key });
     const restored = readDraft(management, context);
     const d: Draft = restored ?? { version: CURRENT_VERSION, context, createdAt: Date.now(), step: 'topics', answers: saved?.answers ?? emptyAnswers(language), revision: saved?.revision ?? 0, returnTo };
-    setReply(saved); commit(d);
-    if (restored) { setScreen('flow'); setUnconfirmed(Boolean(restored.pending)); setQuery({ step: restored.pending ? 'review' : restored.step }, { replace: true }); }
+    setReply(saved);
+    if (restored) { commit(d); setScreen('flow'); setUnconfirmed(Boolean(restored.pending)); setQuery({ step: restored.pending ? 'review' : restored.step }, { replace: true }); }
     else if (saved) setScreen('saved');
     else { setScreen('flow'); setQuery({ step: d.step }, { replace: true }); startRun(d); }
   }
@@ -98,7 +97,7 @@ export default function Onboarding({ language }: { language: Language }) {
     // This read belongs to the route's ownership context; language changes retain it.
   }, [management, version]);
   useEffect(() => () => { ownerEpoch.current++; }, []);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); if (screen === 'flow') window.scrollTo(0, 0); }, [step, screen]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, [step, screen]);
   useEffect(() => { if (confirmDelete) cancelDelete.current?.focus(); else if (wasConfirming.current) deleteButton.current?.focus(); wasConfirming.current = confirmDelete; }, [confirmDelete]);
   useEffect(() => {
     if (!draftRef.current || screen !== 'flow') return;
@@ -108,7 +107,18 @@ export default function Onboarding({ language }: { language: Language }) {
     if (d.runId) void metric(d.runId, [{ type: 'show', step }]);
   }, [step, screen]);
   useEffect(() => { if (!retryAt) return; const timer = window.setInterval(() => setNow(Date.now()), 500); return () => clearInterval(timer); }, [retryAt]);
-  useEffect(() => { if (fieldError) document.querySelector<HTMLElement>(`[data-field="${fieldError.field}"]`)?.focus(); }, [fieldError]);
+  function revealField(field: HTMLElement | null) {
+    if (!field || !controls.current || controls.current.contains(field)) return;
+    if (field.getBoundingClientRect().bottom > controls.current.getBoundingClientRect().top) {
+      field.scrollIntoView({ block: 'center' });
+    }
+  }
+  useEffect(() => {
+    if (!fieldError) return;
+    const field = document.querySelector<HTMLElement>(`[data-field="${fieldError.field}"]`);
+    field?.focus();
+    revealField(field);
+  }, [fieldError]);
 
   async function startAgain() {
     if (flight.current || version && version !== CURRENT_VERSION) return;
@@ -142,7 +152,7 @@ export default function Onboarding({ language }: { language: Language }) {
     }
     commit({ ...draftRef.current, answers: value });
     if (draftRef.current.runId && !['contact', 'review'].includes(step)) void metric(draftRef.current.runId, [{ type: skip ? 'skip' : 'continue', step }]);
-    go(steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)]!);
+    go(editing ? 'review' : steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)]!);
   }
   async function reread(keepLocal = false) {
     setBusy(true); setError('');
@@ -220,7 +230,7 @@ export default function Onboarding({ language }: { language: Language }) {
     finally { if (epoch === ownerEpoch.current) { flight.current = false; setBusy(false); } }
   }
   async function copyLink() {
-    setError('');
+    setError(''); setLink(''); setCopied(false);
     const epoch = ownerEpoch.current;
     try {
       const result = await onboardingRequest<{ path: string }>('manage-link', secret, 'POST', {});
@@ -241,27 +251,148 @@ export default function Onboarding({ language }: { language: Language }) {
       return { ...current, [question]: { ...current[question], skip: false, choices, ...(question === 'topics' && !choices.includes('other') ? { other: '' } : {}) } } as Answers;
     });
   }
-  // A gentle "you are set" tint for Continue once the current step holds a valid answer.
-  function stepReady() {
-    if (step === 'review' || draft?.pending) return false;
-    if (step === 'contact') return a.contact.value.trim() === '' || contactSchema.safeParse(a.contact).success;
-    if (step === 'topics') return a.topics.choices.length > 0 && topicsSchema.safeParse(a.topics).success;
-    if (step === 'motivation') return (a.motivation.choices.length > 0 || a.motivation.text.trim() !== '') && motivationSchema.safeParse(a.motivation).success;
-    if (step === 'experience') return a.experience.level !== null && experienceSchema.safeParse(a.experience).success;
-    return a.format.choices.length > 0 && formatSchema.safeParse(a.format).success;
-  }
+  const questionIndex = steps.indexOf(step);
+  const isQuestion = screen === 'flow' && questionIndex < 4;
+  const maxChoices = step === 'topics' ? 3 : 2;
   const title = screen === 'welcome' ? t.welcome : screen === 'saved' ? t.saved : screen === 'deleted' ? t.deleted : screen === 'denied' ? t.denied : step === 'motivation' && a.topics.skip ? t.motivationEmpty : t[step];
-  return <section className="onboarding-page" data-step={screen === 'flow' ? step : screen}><div className="onboarding-topline"><span className="onboarding-eyebrow">GSO Lab · {screen === 'flow' ? steps.indexOf(step) < 4 ? `${steps.indexOf(step) + 1} / 4` : labels[language][step] : language === 'de' ? 'Deine Interessen' : 'Your interests'}</span><Link className="onboarding-quiet" to={returnTo}>{t.close} <span aria-hidden="true">×</span></Link></div><h1 ref={heading} tabIndex={-1}>{title}</h1>
-    {screen === 'welcome' && <><p className="onboarding-lead">{t.intro}</p><div className="onboarding-preview" aria-hidden="true">{(['topics', 'motivation', 'experience', 'format'] as const).map((s, i) => <span key={s}><small>0{i + 1}</small>{labels[language][s]}</span>)}<span className="onboarding-preview-contact"><small>+</small>{t.contactOptional}</span></div><p className="onboarding-estimate">{t.timeEstimate}</p><button type="button" className="onboarding-primary" disabled={busy || now < retryAt} onClick={() => void startAgain()}>{busy ? t.loading : t.start} <span aria-hidden="true">↗</span></button></>}
+  return <section className="onboarding-page" data-step={screen === 'flow' ? step : screen}
+    onFocus={event => { if (event.target.matches('button:focus-visible, input, select, textarea')) revealField(event.target); }}>
+    <div className="onboarding-topline">
+      <span className="onboarding-eyebrow">
+        {isQuestion ? <>{t.question} {questionIndex + 1} / 4</> : screen === 'flow' ? labels[language][step] : t.survey}
+        {isQuestion && <span className="onboarding-progress" aria-hidden="true">
+          {steps.slice(0, 4).map((s, i) => <span key={s} className={i <= questionIndex ? 'reached' : undefined} />)}
+        </span>}
+      </span>
+      <Link className="onboarding-quiet" to={returnTo}>{t.close} <Icon name="close" size={16} /></Link>
+    </div>
+    {screen === 'welcome' && <div className="onboarding-posters" aria-hidden="true">
+      {['games', 'code', 'robotics'].map(topic => <img key={topic} src={`/covers/idea-${topic}.webp`} width="92" height="92" alt="" />)}
+    </div>}
+    {screen === 'saved' && <div className="saved-mark" aria-hidden="true">
+      <Icon name="check" size={27} />
+    </div>}
+    <h1 ref={heading} tabIndex={-1}>{title}</h1>
+    {screen === 'welcome' && <>
+      <p className="onboarding-estimate">{t.timeEstimate}</p>
+      <p className="onboarding-lead">{t.intro}</p>
+      <button type="button" className="onboarding-primary" disabled={busy || now < retryAt} onClick={() => void startAgain()}>
+        {busy ? t.loading : t.start} <Icon name="arrow-right" />
+      </button>
+    </>}
     {screen === 'denied' && <><p>{t.deniedHint}</p>{management && <p>{t.linkMemory}</p>}<button type="button" className="onboarding-primary" disabled={busy || version !== undefined && version !== CURRENT_VERSION} onClick={() => void startAgain()}>{t.restart}</button></>}
-    {screen === 'flow' && <><div className="onboarding-progress" aria-label={language === 'de' ? 'Vier Fragen' : 'Four questions'}>{(['topics', 'motivation', 'experience', 'format'] as const).map((s, i) => <span key={s} aria-current={step === s ? 'step' : undefined} className={i <= steps.indexOf(step) ? 'reached' : ''}><span aria-hidden="true">{i + 1}</span>{labels[language][s]}</span>)}</div>
-      {step === 'topics' || step === 'motivation' || step === 'format' ? <fieldset aria-describedby="question-help"><legend className="sr-only">{title}</legend><p id="question-help">{step === 'topics' ? t.choose3 : step === 'motivation' ? t.choose2 : t.formatsHelp}</p>{step === 'motivation' && !a.topics.skip && <p className="onboarding-chosen">{a.topics.choices.map(v => v === 'other' ? a.topics.other : optionLabel(language, v)).join(' · ')}</p>}<div className="onboarding-choices">{(step === 'topics' ? topics : step === 'motivation' ? motives : formats).map((value, i) => { const selected = (a[step].choices as string[]).includes(value); return <button key={value} type="button" className="onboarding-choice" aria-pressed={selected} disabled={locked || !selected && a[step].choices.length >= (step === 'topics' ? 3 : 2) && !(step === 'format' && value === 'browsing')} {...(i === 0 ? fieldProps('choices') : {})} aria-expanded={value === 'other' ? selected : undefined} aria-controls={value === 'other' ? 'other-topic' : undefined} onClick={() => toggle(step, value, step === 'topics' ? 3 : 2)}><span className="onboarding-choice-icon" aria-hidden="true"><Icon name={optionIcons[value] ?? 'idea'} size={19} /></span><span className="onboarding-choice-label">{optionLabel(language, value, step)}</span><span className="onboarding-check" aria-hidden="true">{selected ? '✓' : '+'}</span></button>; })}</div>{step === 'topics' && a.topics.choices.includes('other') && <label htmlFor="other-topic">{t.other}<input id="other-topic" maxLength={80} value={a.topics.other} {...fieldProps('other')} onChange={e => change(c => ({ ...c, topics: { ...c.topics, other: e.target.value } }))} /></label>}{step === 'motivation' && <label>{t.ownWords}<textarea maxLength={300} rows={3} value={a.motivation.text} {...fieldProps('text')} onChange={e => change(c => ({ ...c, motivation: { ...c.motivation, skip: false, text: e.target.value } }))} /></label>}</fieldset> : step === 'experience' ? <fieldset aria-describedby="question-help"><legend className="sr-only">{title}</legend><p id="question-help">{t.experienceHelp}</p><div className="onboarding-radio-choices">{experiences.map((value, i) => <label className="onboarding-radio" key={value}><input type="radio" name="experience" value={value} checked={a.experience.level === value} {...(i === 0 ? fieldProps('level') : {})} onChange={() => change(c => ({ ...c, experience: { skip: false, level: value, wish: value === 'newcomer' ? c.experience.wish : '', example: value !== 'newcomer' ? c.experience.example : '', url: value !== 'newcomer' ? c.experience.url : '' } }))} /><span className="onboarding-choice-icon" aria-hidden="true"><Icon name={optionIcons[value] ?? 'idea'} size={19} /></span>{optionLabel(language, value)}</label>)}</div>{a.experience.level === 'newcomer' ? <label>{t.wish}<textarea rows={3} maxLength={300} value={a.experience.wish} {...fieldProps('wish')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, wish: e.target.value } }))} /></label> : a.experience.level && <><label>{t.example}<textarea rows={4} maxLength={500} value={a.experience.example} {...fieldProps('example')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, example: e.target.value } }))} /></label><label>{t.url}<input type="url" maxLength={500} value={a.experience.url} {...fieldProps('url')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, url: e.target.value } }))} /></label></>}</fieldset> : step === 'contact' ? <div><p>{t.contactHint}</p><label>{t.name}<input autoComplete="given-name" maxLength={80} value={a.contact.name} {...fieldProps('name')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, name: e.target.value } }))} /></label><label>{t.channel}<select value={a.contact.channel} onChange={e => change(c => ({ ...c, contact: { ...c.contact, channel: e.target.value as 'email' | 'discord', value: '', permission: false } }))}><option value="email">Email</option><option value="discord">Discord</option></select></label><label>{t.value}<input type={a.contact.channel === 'email' ? 'email' : 'text'} autoComplete={a.contact.channel === 'email' ? 'email' : 'off'} maxLength={a.contact.channel === 'email' ? 254 : 100} value={a.contact.value} {...fieldProps('value')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, value: e.target.value } }))} /></label><label className="onboarding-permission"><input type="checkbox" checked={a.contact.permission} {...fieldProps('permission')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, permission: e.target.checked } }))} />{t.permission}</label>{a.contact.value.trim() && !a.contact.permission && <div className="onboarding-note"><p>{t.consentHint}</p><button type="button" className="onboarding-secondary" onClick={() => advance(false, true)}>{t.withoutContact}</button></div>}</div> : <><p>{t.intro}</p><AnswerSummary answers={a} language={language} edit={!locked && !conflict ? go : undefined} />{!answersSchema.safeParse(a).success && !locked && <div className="onboarding-note"><p>{allSkipped ? t.allSkipped : t.reviewInvalid}</p><button type="button" className="onboarding-secondary" onClick={() => go('topics')}>{t.returnTopics}</button></div>}{draft?.pending && <p>{t.pendingHint}</p>}</>}
-      {fieldError && <p id="onboarding-field-error" className="onboarding-error" role="alert">{fieldError.message}</p>}
-      {conflict && <button type="button" className="onboarding-secondary" disabled={busy} onClick={() => void reread(true)}>{t.reread}</button>}
-      <div className="onboarding-actions"><button type="button" className="onboarding-quiet" disabled={locked || steps.indexOf(step) === 0 || conflict} onClick={() => go(steps[steps.indexOf(step) - 1]!)}>{t.back}</button>{step !== 'review' && <button type="button" className="onboarding-quiet" disabled={locked} onClick={() => advance(true)}>{t.skip}</button>}{step === 'review' ? <button type="button" className="onboarding-primary" disabled={busy || now < retryAt || conflict || !draft?.pending && !answersSchema.safeParse(a).success} onClick={() => void send(draft?.pending)}>{busy ? t.sending : draft?.pending ? t.retry : t.save}</button> : <button type="button" className="onboarding-primary" data-ready={stepReady() || undefined} onClick={() => advance()} disabled={locked}>{t.next} <span aria-hidden="true">→</span></button>}</div>
+    {screen === 'flow' && <>
+      {step === 'topics' || step === 'motivation' || step === 'format' ? <fieldset aria-describedby="question-help">
+        <legend className="sr-only">{title}</legend>
+        <p id="question-help" aria-live="polite">
+          {a[step].choices.length >= maxChoices ? t.limit : step === 'topics' ? t.choose3 : step === 'motivation' ? t.choose2 : t.formatsHelp}
+          <span>{a[step].choices.length} / {maxChoices}</span>
+        </p>
+        {step === 'motivation' && !a.topics.skip && <p className="onboarding-chosen">
+          {a.topics.choices.map(v => v === 'other' ? a.topics.other : optionLabel(language, v)).join(' · ')}
+        </p>}
+        <div className="onboarding-choices">
+          {(step === 'topics' ? topics : step === 'motivation' ? motives : formats).map((value, i) => {
+            const selected = (a[step].choices as string[]).includes(value);
+            const atLimit = !selected && a[step].choices.length >= maxChoices && value !== 'browsing';
+            return <button key={value} type="button" className="onboarding-choice" aria-pressed={selected}
+              disabled={locked || atLimit} {...(i === 0 ? fieldProps('choices') : {})}
+              aria-expanded={value === 'other' ? selected : undefined} aria-controls={value === 'other' ? 'other-topic' : undefined}
+              onClick={() => {
+                toggle(step, value, maxChoices);
+                if (value === 'other' && !selected) {
+                  requestAnimationFrame(() => document.getElementById('other-topic')?.focus());
+                }
+              }}>
+              {step === 'topics' && <Icon name={topicIcons[value] ?? 'idea'} size={20} className="onboarding-choice-icon" />}
+              <span className="onboarding-choice-label">{optionLabel(language, value, step)}</span>
+              <span className="onboarding-check" aria-hidden="true">{selected && <Icon name="check" size={14} />}</span>
+            </button>;
+          })}
+        </div>
+        {step === 'topics' && a.topics.choices.includes('other') && <label htmlFor="other-topic">{t.other}<input id="other-topic" maxLength={80} value={a.topics.other} {...fieldProps('other')} onChange={e => change(c => ({ ...c, topics: { ...c.topics, other: e.target.value } }))} /></label>}
+        {step === 'motivation' && <label>{t.ownWords}<textarea maxLength={300} rows={3} value={a.motivation.text} {...fieldProps('text')} onChange={e => change(c => ({ ...c, motivation: { ...c.motivation, skip: false, text: e.target.value } }))} /></label>}
+      </fieldset> : step === 'experience' ? <fieldset aria-describedby="question-help"><legend className="sr-only">{title}</legend><p id="question-help">{t.experienceHelp}</p><div className="onboarding-radio-choices">{experiences.map((value, i) => <label className="onboarding-radio" key={value}><input type="radio" name="experience" value={value} checked={a.experience.level === value} {...(i === 0 ? fieldProps('level') : {})} onChange={() => change(c => ({ ...c, experience: { skip: false, level: value, wish: value === 'newcomer' ? c.experience.wish : '', example: value !== 'newcomer' ? c.experience.example : '', url: value !== 'newcomer' ? c.experience.url : '' } }))} />{optionLabel(language, value)}</label>)}</div>
+        {a.experience.level === 'newcomer' ? <label>{t.wish}<textarea rows={3} maxLength={300} value={a.experience.wish} {...fieldProps('wish')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, wish: e.target.value } }))} /></label> : a.experience.level && <><label>{t.example}<textarea rows={4} maxLength={500} value={a.experience.example} {...fieldProps('example')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, example: e.target.value } }))} /></label><label>{t.url}<input type="url" maxLength={500} value={a.experience.url} {...fieldProps('url')} onChange={e => change(c => ({ ...c, experience: { ...c.experience, url: e.target.value } }))} /></label></>}
+      </fieldset> : step === 'contact' ? <div className="onboarding-contact">
+        <p>{t.contactHint}</p>
+        <label>{t.name}<input autoComplete="given-name" maxLength={80} value={a.contact.name} {...fieldProps('name')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, name: e.target.value } }))} /></label>
+        <label>{t.channel}<select value={a.contact.channel} onChange={e => change(c => ({ ...c, contact: { ...c.contact, channel: e.target.value as 'email' | 'discord', value: '', permission: false } }))}><option value="email">Email</option><option value="discord">Discord</option></select></label>
+        <label>{t.value}<input type={a.contact.channel === 'email' ? 'email' : 'text'} autoComplete={a.contact.channel === 'email' ? 'email' : 'off'} maxLength={a.contact.channel === 'email' ? 254 : 100} value={a.contact.value} {...fieldProps('value')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, value: e.target.value } }))} /></label>
+        <label className="onboarding-permission"><input type="checkbox" checked={a.contact.permission} {...fieldProps('permission')} onChange={e => change(c => ({ ...c, contact: { ...c.contact, permission: e.target.checked } }))} />{t.permission}</label>
+        {a.contact.value.trim() && !a.contact.permission && <div className="onboarding-note"><p>{t.consentHint}</p><button type="button" className="onboarding-secondary" onClick={() => advance(false, true)}>{t.withoutContact}</button></div>}
+      </div> : <>
+        {!answersSchema.safeParse(a).success && !locked ? <div className="onboarding-note">
+          <p>{allSkipped ? t.allSkipped : t.reviewInvalid}</p>
+          {allSkipped && <button type="button" className="onboarding-secondary" onClick={() => go('topics', true)}>
+            {t.returnTopics}
+          </button>}
+        </div> : <p>{t.reviewHint}</p>}
+        {draft?.pending && <p>{t.pendingHint}</p>}
+        <AnswerSummary answers={a} language={language} edit={!locked && !conflict ? question => go(question, true) : undefined} />
+      </>}
+      <div className="onboarding-controls" ref={controls}>
+        {fieldError && <p id="onboarding-field-error" className="onboarding-error" role="alert">{fieldError.message}</p>}
+        {error && <p className="onboarding-error" role="alert">{error}</p>}
+        {conflict && <button type="button" className="onboarding-secondary" disabled={busy} onClick={() => void reread(true)}>{t.reread}</button>}
+        <div className="onboarding-actions">
+          {questionIndex > 0 && !editing && <button type="button" className="onboarding-quiet onboarding-back" aria-label={t.back}
+            disabled={locked || conflict} onClick={() => go(steps[questionIndex - 1]!)}>
+            <Icon name="arrow-left" /><span>{t.back}</span>
+          </button>}
+          {step !== 'review' && <button type="button" className="onboarding-quiet" disabled={locked} onClick={() => advance(true)}>{t.skip}</button>}
+          {step === 'review' ? <button type="button" className="onboarding-primary"
+            disabled={busy || now < retryAt || conflict || !draft?.pending && !answersSchema.safeParse(a).success}
+            onClick={() => void send(draft?.pending)}>
+            {busy ? t.sending : draft?.pending ? t.retry : t.save}
+          </button> : <button type="button" className="onboarding-primary" onClick={() => advance()} disabled={locked}>
+            {editing ? t.toReview : t.next} <Icon name="arrow-right" />
+          </button>}
+        </div>
+      </div>
       <p className="onboarding-persistence">{persistent ? t.storage : t.memory}{management && <> {t.linkMemory}</>}</p>
     </>}
-    {screen === 'saved' && reply && <><p>{t.savedHint}</p><div className="onboarding-actions"><Link className="onboarding-primary" to="/events">Events <span aria-hidden="true">↗</span></Link><Link className="onboarding-secondary" to="/ideas">{language === 'de' ? 'Ideen entdecken' : 'Explore ideas'}</Link></div><AnswerSummary answers={reply.answers} language={language} /><div className="onboarding-actions"><button type="button" className="onboarding-secondary" disabled={busy} onClick={editSaved}>{localBackup ? t.local : t.editSaved}</button><button type="button" className="onboarding-secondary" disabled={busy} onClick={() => void copyLink()}>{t.privateLink}</button></div><p>{t.linkHint}</p>{copied && <p role="status">{t.copied}</p>}{link && <label>{t.copyFallback}<input readOnly value={link} onFocus={e => e.target.select()} /></label>}{management && <p>{t.linkMemory}</p>}{confirmDelete ? <div className="onboarding-delete" role="group" aria-label={t.delete}><p>{t.deleteHint}</p><div className="onboarding-actions"><button ref={cancelDelete} type="button" className="onboarding-secondary" disabled={busy} onClick={() => { setConfirmDelete(false); deleteButton.current?.focus(); }}>{t.cancel}</button><button type="button" className="onboarding-danger" disabled={busy} onClick={() => void remove()}>{busy ? t.loading : t.deleteFinal}</button></div></div> : <button ref={deleteButton} type="button" className="onboarding-quiet onboarding-danger-text" disabled={busy} onClick={() => setConfirmDelete(true)}>{t.delete}</button>}{(conflict || deleteUnknown) && <button type="button" className="onboarding-secondary" disabled={busy} onClick={() => void reread()}>{t.reread}</button>}</>}
-    {error && <p className="onboarding-error" role="alert">{error}</p>}{busy && screen !== 'flow' && <p role="status">{t.loading}</p>}{screen === 'flow' && busy && step === 'review' && <span className="sr-only" role="status">{t.sending}</span>}{unconfirmed && !error && <p role="status">{t.uncertain}</p>}
+    {screen === 'saved' && reply && <>
+      <p className="saved-hint">{t.savedHint}</p>
+      <div className="saved-links">
+        <Link to="/events"><Icon name="calendar" />{t.seeEvents}</Link>
+        <Link to="/ideas"><Icon name="idea" />{t.seeIdeas}</Link>
+      </div>
+      <details className="saved-details" open={management || Boolean(localBackup)}>
+        <summary>
+          <Icon name="list" />{t.manageAnswers}<Icon name="chevron-down" />
+        </summary>
+        <AnswerSummary answers={reply.answers} language={language} />
+        {confirmDelete ? <div className="onboarding-delete" role="group" aria-label={t.delete}>
+          <p>{t.deleteHint}</p>
+          <div className="onboarding-actions">
+            <button ref={cancelDelete} type="button" className="onboarding-secondary" disabled={busy}
+              onClick={() => setConfirmDelete(false)}>{t.cancel}</button>
+            <button type="button" className="onboarding-danger" disabled={busy}
+              onClick={() => void remove()}>{busy ? t.loading : t.deleteFinal}</button>
+          </div>
+        </div> : <div className="onboarding-actions">
+          <button type="button" className="onboarding-secondary" disabled={busy} onClick={editSaved}>
+            <Icon name="pencil" size={16} />{localBackup ? t.local : t.editSaved}
+          </button>
+          <button ref={deleteButton} type="button" className="onboarding-quiet onboarding-danger-text" disabled={busy}
+            onClick={() => setConfirmDelete(true)}>{t.delete}</button>
+        </div>}
+      </details>
+      <details className="saved-details">
+        <summary>
+          <Icon name="link" />{t.saveLink}<Icon name="chevron-down" />
+        </summary>
+        <p id="private-link-hint">{t.linkHint}</p>
+        <button type="button" className="onboarding-secondary" disabled={busy}
+          aria-describedby="private-link-hint" onClick={() => void copyLink()}>{t.privateLink}</button>
+        {copied && <p role="status">{t.copied}</p>}
+        {link && <label>{t.copyFallback}<input readOnly value={link} onFocus={e => e.target.select()} /></label>}
+      </details>
+      {management && <p className="onboarding-persistence">{t.linkMemory}</p>}
+      {(conflict || deleteUnknown) && <button type="button" className="onboarding-secondary"
+        disabled={busy} onClick={() => void reread()}>{t.reread}</button>}
+    </>}
+    {screen !== 'flow' && error && <p className="onboarding-error" role="alert">{error}</p>}{busy && screen !== 'flow' && <p role="status">{t.loading}</p>}{screen === 'flow' && busy && step === 'review' && <span className="sr-only" role="status">{t.sending}</span>}{unconfirmed && !error && <p role="status">{t.uncertain}</p>}
   </section>;
 }
