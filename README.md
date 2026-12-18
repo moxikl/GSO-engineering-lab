@@ -34,9 +34,19 @@ Events, Ideas, Blog posts, votes and covers persist in SQLite. Each Idea accepts
 
 Idea titles require 5 characters and descriptions require 20 after trimming. The server checks origins and allows 5 creation attempts and 10 vote changes (POST and DELETE combined) per IP in a rolling hour. Limits are process-local. HTTP 429 includes Retry-After. Admin login blocks after 5 failed attempts per IP within 15 minutes. The admin cookie is HttpOnly, SameSite=Strict, scoped to /api/admin and Secure in production or with an HTTPS origin. Sessions expire after 8 hours, logout or API restart.
 
-## Production on the Pi
+## Production
 
-The default Compose override is for Cloudflare Tunnel only. Keep the web listener on loopback and the API private. With `CLOUDFLARE_TUNNEL=1` the web proxy replaces X-Forwarded-For with the tunnel's CF-Connecting-IP. Only the private API may enable `TRUST_WEB_PROXY=1`. Production preview sets HSTS, CSP, DENY and nosniff on responses. PUBLIC_SITE_URL pins crawler URLs and social previews. Vite serves robots.txt and generates sitemap.xml from public routes and visible content.
+The site runs on a Hetzner server behind a Cloudflare Tunnel (`gsoelab.dev`, with `www.gsoelab.dev` redirecting to the apex). The project lives at `/opt/gso-engineering-lab`; Compose runs the private API and the web preview on `127.0.0.1:5173`. The tunnel is a systemd service, `cloudflared-gso.service`, configured by `/etc/cloudflared/config-gso.yml`; it forwards both hostnames to that loopback listener and starts at boot with Docker. Keep the web listener on loopback and the API private. With `CLOUDFLARE_TUNNEL=1` the web proxy replaces X-Forwarded-For with the tunnel's CF-Connecting-IP. Only the private API may enable `TRUST_WEB_PROXY=1`. Production preview sets HSTS, CSP, DENY and nosniff on responses. PUBLIC_SITE_URL pins crawler URLs and social previews. Vite serves robots.txt and generates sitemap.xml from public routes and visible content.
+
+To deploy an update on the server:
+
+```sh
+cd /opt/gso-engineering-lab
+git pull
+docker compose up -d --build
+```
+
+The live database is `data/lab.sqlite` and secrets are in `.env.local` (mode 600). Both are untracked and survive rebuilds. Check the stack with `docker compose ps` and the tunnel with `systemctl status cloudflared-gso`.
 
 The [Cloudflare response header rule](docs/operations/cloudflare-response-headers.json) is scoped to gsoelab.dev. It sets the same values as the origin. Use it as a single rule in the [http_response_headers_transform phase](https://developers.cloudflare.com/rules/transform/response-header-modification/create-api/). Preserve other rules in the zone. When changing CSP, keep the rule and the preview server in sync.
 

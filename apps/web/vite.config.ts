@@ -17,10 +17,11 @@ const apiProxy: ProxyOptions = {
     });
   },
 };
+const publicHost = tunnel ? new URL(process.env.PUBLIC_SITE_URL!).hostname : '';
 const server = {
   port: 5173,
   strictPort: true,
-  allowedHosts: tunnel ? [new URL(process.env.PUBLIC_SITE_URL!).hostname] : ['.ngrok-free.app'],
+  allowedHosts: tunnel ? [publicHost, `www.${publicHost}`] : ['.ngrok-free.app'],
   proxy: { '^/api(?:/|\\?|$)': apiProxy },
 };
 

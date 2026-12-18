@@ -67,6 +67,27 @@ const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+function isWwwRequest(request: IncomingMessage) {
+  const configured = process.env.PUBLIC_SITE_URL?.trim();
+  if (!configured) return false;
+  try {
+    const site = new URL(configured);
+    const forwardedHost = request.headers['x-forwarded-host'];
+    const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)?.split(',')[0]?.trim() ?? request.headers.host;
+    return host?.replace(/:\d+$/, '').toLowerCase() === `www.${site.hostname.toLowerCase()}`;
+  } catch { return false; }
+}
+
+/** Canonical apex: send www.<site> requests to the configured public origin. */
+function redirectWww(request: IncomingMessage, response: ServerResponse) {
+  if (!isWwwRequest(request)) return false;
+  const site = new URL(process.env.PUBLIC_SITE_URL!.trim());
+  const path = (request.url ?? '/').replace(/^\/index\.html(?=$|\?)/, '/');
+  response.writeHead(301, { Location: site.origin + path, 'Cache-Control': 'no-cache', Vary: 'Host, X-Forwarded-Host, X-Forwarded-Proto' });
+  response.end();
+  return true;
+}
+
 export function sharePreview(apiTarget: string): Plugin {
   let root = '';
   let outDir = '';
@@ -74,6 +95,7 @@ export function sharePreview(apiTarget: string): Plugin {
   async function serve(request: IncomingMessage, response: ServerResponse, next: Next,
     template: string, transform: (path: string, html: string) => Promise<string>) {
     if (request.method !== 'GET' && request.method !== 'HEAD') { next(); return; }
+    if (redirectWww(request, response)) return;
     const send = (status: number, type: string, body: string) => {
       response.statusCode = status;
       response.setHeader('Content-Type', type + '; charset=utf-8');
@@ -141,6 +163,10 @@ export function sharePreview(apiTarget: string): Plugin {
       outDir = resolve(root, config.build.outDir);
     },
     configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (redirectWww(request, response)) return;
+        next();
+      });
       return () => {
         server.middlewares.use((request, response, next) => {
           void serve(request, response, next, resolve(root, 'index.html'), (path, html) => server.transformIndexHtml(path, html));
@@ -150,6 +176,7 @@ export function sharePreview(apiTarget: string): Plugin {
     configurePreviewServer(server) {
       server.middlewares.use((request, response, next) => {
         for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
+        if (redirectWww(request, response)) return;
         if (request.url?.split('?')[0] === '/index.html') {
           response.writeHead(301, { Location: '/' }).end();
           return;
