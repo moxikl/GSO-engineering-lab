@@ -668,7 +668,7 @@ button.going-button:hover { filter: brightness(.9); }.going-button:disabled { op
 .showcase-footer > .footer-side { display: grid; justify-items: end; gap: 14px; }
 .footer-host { display: inline-flex; align-items: center; gap: 9px; color: var(--page-muted); text-decoration: none; font-size: 12px; letter-spacing: .015em; transition: color .2s ease; }
 .footer-host:hover { color: var(--page-fg); }
-.footer-host-logo { flex: none; width: auto; height: 11px; fill: #d50c2d; }
+.footer-host-logo { flex: none; width: auto; height: 11px; fill: var(--page-fg); }
 
 .legal-page {
   width: min(100% - 40px, 680px);

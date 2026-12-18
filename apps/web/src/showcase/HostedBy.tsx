@@ -2,8 +2,9 @@ type HostedByProps = { language: 'de' | 'en' };
 
 /**
  * Hosting credit for the footer. Uses the official Hetzner wordmark
- * (181.42 x 22.24 viewBox) in its brand red so the logo stays recognisable
- * without shipping an external asset that our CSP would block.
+ * (181.42 x 22.24 viewBox) filled with the page foreground colour so it
+ * follows the site palette instead of shipping an external asset that our
+ * CSP would block.
  */
 export function HostedBy({ language }: HostedByProps) {
   return (
