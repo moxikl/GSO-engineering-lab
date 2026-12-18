@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { activityCover, uploadedCoverTone, type CoverTone } from '../activity-covers';
+import { pageTitle, siteName } from '../shared/pages';
 import { Icon } from '../shared/icon';
 import { useResource } from '../shared/use-resource';
 import { eventDate, eventDetailSchema, eventIsPast, eventsSchema, ideaDate, ideaDetailSchema, ideasSchema, postDetailSchema, postsSchema, readingTime, type Event, type Idea, type Post } from './data';
@@ -69,6 +70,27 @@ const words = {
     backBlog: 'All posts', morePosts: 'More posts', thePost: 'The post',
   },
 } as const;
+
+function NotFound({ language }: { language: Language }) {
+  const de = language === 'de';
+  const section = useLocation().pathname.split('/')[1];
+  const t = words[language];
+  const [href, label] = section === 'events' ? ['/events', t.backEvents]
+    : section === 'ideas' ? ['/ideas', t.backIdeas]
+    : section === 'blog' ? ['/blog', t.backBlog] : ['/', de ? 'Zur Startseite' : 'Back home'];
+  useEffect(() => { document.title = `404 · ${t.notFound} · ${siteName}`; }, [t]);
+  return <section className="collection-page not-found">
+    <div className="collection-head"><div><strong>404</strong>
+      <h1>{t.notFound}</h1>
+      <p>{de ? 'Der Link ist veraltet oder die Adresse stimmt nicht.' : 'The link may be out of date or the address may be incorrect.'}</p>
+    </div></div>
+    <Link className="solid-action" to={href}><Icon name="arrow-left" size={17} />{label}</Link>
+  </section>;
+}
+
+function useDetailTitle(title?: string) {
+  useEffect(() => { if (title) document.title = `${title} · ${siteName}`; }, [title]);
+}
 
 function LoadState({ language, loading, status, retry }: { language: Language; loading: boolean; status?: number; retry: () => void }) {
   const t = words[language];
@@ -223,6 +245,8 @@ function EventDetail({ language }: { language: Language }) {
   const event = resource.data?.event;
   const cover = activityCover(event ?? { title: '' });
   const coverTheme = useCoverTone(cover);
+  useDetailTitle(event?.title);
+  if (resource.status === 404) return <NotFound language={language} />;
   if (!event) return <div className="story-loading"><LoadState language={language} {...resource} /></div>;
   return <div className="story-page" data-tone={coverTheme.tone} data-custom-cover={cover.custom || undefined}><div className="story-ambient" style={{ backgroundImage: `url(${cover.src})` }} aria-hidden="true" /><div className="story-wrap"><Link className="story-back" to="/events"><Icon name="arrow-left" size={17} />{t.backEvents}</Link><div className="story-grid"><div className="story-aside"><CoverArtwork className="story-cover" cover={cover} title={event.title} onLoad={coverTheme.onLoad} /><div className="story-source"><span className="source-mark"><img src="/lab-mark.svg" width="24" height="26" alt="" /></span><div><small>{language === 'de' ? 'Präsentiert von' : 'Presented by'}</small><strong>GSO Engineering Lab</strong></div></div></div><div className="story-main"><div className="story-heading"><h1>{event.title}</h1>{event.status === 'CANCELLED' || event.status === 'COMPLETED' ? <span className="story-status">{event.status === 'CANCELLED' ? t.cancelled : t.completed}</span> : null}</div><div className="story-facts"><EventMoment event={event} language={language} /><EventPlace event={event} language={language} /></div><GoingButton event={event} language={language} /><div className="story-action-bar">{event.plannedDate && event.status !== 'CANCELLED' && <button type="button" onClick={() => downloadCalendar(event)}><Icon name="calendar" size={17} />{t.addCalendar}</button>}{event.placeType === 'OTHER' && event.generalLocation && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.generalLocation)}`} target="_blank" rel="noreferrer"><Icon name="pin" size={17} />{t.maps}</a>}</div><section className="story-body"><h2>{t.about}</h2><div className="story-prose">{event.description.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>{event.materials && <><h3>{language === 'de' ? 'Materialien' : 'Materials'}</h3><p>{event.materials}</p></>}{event.ideaId && <Link className="related-link" to={`/ideas/${event.ideaId}`}><Icon name="idea" size={17} />{t.relatedIdea}<Icon name="arrow-right" size={17} /></Link>}</section></div></div><div className="story-end"><Link to="/events">{t.moreEvents}<Icon name="arrow-right" size={17} /></Link></div></div></div>;
 }
@@ -233,6 +257,8 @@ function IdeaDetail({ language }: { language: Language }) {
   const resource = useResource(`/api/ideas/${encodeURIComponent(id ?? '')}`, ideaDetailSchema);
   const idea = resource.data?.idea;
   const cover = activityCover(idea ?? { title: 'Idea' });
+  useDetailTitle(idea?.title);
+  if (resource.status === 404) return <NotFound language={language} />;
   if (!idea) return <div className="story-loading"><LoadState language={language} {...resource} /></div>;
   return <div className="story-page idea-story" data-tone={cover.tone}><div className="story-ambient" style={{ backgroundImage: `url(${cover.src})` }} aria-hidden="true" /><div className="story-wrap"><Link className="story-back" to="/ideas"><Icon name="arrow-left" size={17} />{t.backIdeas}</Link><div className="story-grid"><div className="story-aside"><CoverArtwork className="story-cover" cover={cover} title={idea.title} /><div className="story-source"><span className="source-mark"><Icon name="idea" size={22} /></span><div><small>{t.published}</small><strong>{ideaDate(idea.createdAt, language)}</strong></div></div></div><div className="story-main"><div className="story-heading"><h1>{idea.title}</h1></div><VoteButton idea={idea} language={language} /><section className="story-body"><h2>{t.theIdea}</h2><div className="story-prose">{idea.description.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div></section></div></div><div className="story-end"><Link to="/ideas">{t.moreIdeas}<Icon name="arrow-right" size={17} /></Link></div></div></div>;
 }
@@ -244,6 +270,8 @@ function BlogDetail({ language }: { language: Language }) {
   const post = resource.data?.post;
   const cover = activityCover(post ?? { title: '' });
   const coverTheme = useCoverTone(cover);
+  useDetailTitle(post?.title);
+  if (resource.status === 404) return <NotFound language={language} />;
   if (!post) return <div className="story-loading"><LoadState language={language} {...resource} /></div>;
   return <div className="story-page blog-story" data-tone={coverTheme.tone} data-custom-cover={cover.custom || undefined}><div className="story-ambient" style={{ backgroundImage: `url(${cover.src})` }} aria-hidden="true" /><div className="story-wrap"><Link className="story-back" to="/blog"><Icon name="arrow-left" size={17} />{t.backBlog}</Link><div className="story-grid"><div className="story-aside"><CoverArtwork className="story-cover" cover={cover} title={post.title} onLoad={coverTheme.onLoad} /><div className="story-source"><span className="source-mark"><Icon name="pencil" size={22} /></span><div><small>{t.published}</small><strong>{ideaDate(post.createdAt, language)}</strong></div></div></div><div className="story-main"><div className="story-heading"><h1>{post.title}</h1></div><section className="story-body"><h2>{t.thePost}</h2><div className="story-prose">{postBlocks(post.description)}</div></section></div></div><div className="story-end"><Link to="/blog">{t.morePosts}<Icon name="arrow-right" size={17} /></Link></div></div></div>;
 }
@@ -259,6 +287,11 @@ export function ShowcaseApp() {
   }, [mobileMenu]);
   const mainRef = useRef<HTMLElement>(null);
   const previousPath = useRef(location.pathname);
+  const [missingEntry] = useState(() => document.getElementById('root')?.hasAttribute('data-not-found') ? location.key : null);
+  useEffect(() => {
+    const title = pageTitle(location.pathname, language);
+    if (title && missingEntry !== location.key) document.title = title;
+  }, [location.pathname, location.key, language, missingEntry]);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   function chooseLanguage(next: Language) {
     setLanguage(next);
@@ -310,7 +343,7 @@ export function ShowcaseApp() {
     </header>
     <main id="main" ref={mainRef} tabIndex={-1}>
       <Suspense fallback={<p className="showcase-load" role="status">{language === 'de' ? 'Lädt …' : 'Loading …'}</p>}>
-        <Routes>
+        {missingEntry === location.key ? <NotFound language={language} /> : <Routes>
           <Route path="/" element={<Landing language={language} />} />
           <Route path="/home" element={<Navigate to="/" replace />} />
           <Route path="/events" element={<EventsIndex language={language} />} />
@@ -325,8 +358,8 @@ export function ShowcaseApp() {
           <Route path="/impressum" element={<Legal page="impressum" />} />
           <Route path="/datenschutz" element={<Legal page="datenschutz" />} />
           <Route path="/admin/*" element={<Admin language={language} />} />
-          <Route path="*" element={<div className="collection-page"><h1>{t.notFound}</h1><Link to="/events">{t.discover}</Link></div>} />
-        </Routes>
+          <Route path="*" element={<NotFound language={language} />} />
+        </Routes>}
       </Suspense>
     </main>
     <footer className="showcase-footer">

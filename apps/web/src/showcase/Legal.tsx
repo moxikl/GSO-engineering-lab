@@ -59,8 +59,11 @@ function PrivacyDetails() {
       <p>
         Wenn du eine Idee veröffentlichst, sind Titel, Beschreibung, Cover und Veröffentlichungsdatum
         öffentlich sichtbar. Bitte veröffentliche keine personenbezogenen Daten anderer Personen.
-        Stimmen und Teilnahme-Markierungen werden über eine zufällige Kennung dem Browser
-        zugeordnet. Andere Besuchende sehen die Anzahl der Stimmen und Markierungen.
+        Stimmen und Teilnahme-Markierungen werden über zufällige Kennungen dem Browser
+        zugeordnet. Um Mehrfachstimmen zu verhindern, speichern wir mit jeder neuen Stimme
+        einen für diese Idee berechneten, mit einem geheimen Schlüssel geschützten Hashwert
+        aus IP-Adresse und Browserkennung (User-Agent). Die beiden Ausgangswerte werden
+        nicht mit der Stimme gespeichert. Beim Zurücknehmen der Stimme entfällt der Hashwert. Andere Besuchende sehen die Anzahl der Stimmen und Markierungen.
       </p>
       <p>
         Die Website verwendet diese Angaben, um Ideen zu veröffentlichen, Unterstützung
@@ -110,7 +113,7 @@ function PrivacyDetails() {
           merkt sich die Website die Sprachauswahl und ob das Umfrageangebot geschlossen
           oder die Umfrage abgeschlossen wurde.</li>
         <li>Bei der Anmeldung zum Verwaltungsbereich speichert ein Cookie die Sitzung
-          für bis zu sieben Tage.</li>
+          für bis zu acht Stunden.</li>
       </ul>
       <p>
         Die Speicherung und der Zugriff für die jeweils ausdrücklich gewählte Funktion

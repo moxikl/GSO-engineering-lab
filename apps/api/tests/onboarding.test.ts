@@ -100,7 +100,7 @@ test('C11 safe HTTP validation paths do not echo answers; raw 16KB boundary and 
   expect((await raw('/api/onboarding/v1/session', 16384)).status).toBe(200);
   expect((await raw('/api/onboarding/v1/session', 16385)).status).toBe(413);
   expect((await raw('/api/admin/interests/responses/id', 16385)).status).toBe(413);
-  expect((await raw('/api/ideas', 20000, JSON.stringify({ title: 'A public idea', description: 'Description' }))).status).toBe(201);
+  expect((await raw('/api/ideas', 20000, JSON.stringify({ title: 'A public idea', description: 'A complete public description.' }))).status).toBe(201);
   expect((await raw('/api/admin/covers', 20000)).status).toBe(401);
 });
 test('C11 chunked wire body exceeding 16KB yields 413 without a new owner', async () => {

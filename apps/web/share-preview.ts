@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { pageTitle, publicPages, siteName } from './src/shared/pages.js';
 
 type SharedContent = { title: string; description: string; updatedAt?: string };
 type Next = (error?: unknown) => void;
@@ -26,16 +27,16 @@ function requestOrigin(request: IncomingMessage) {
   try { return new URL(`${protocol}://${host}`).origin; } catch { return null; }
 }
 
-function renderMetadata(html: string, content: SharedContent, kind: 'events' | 'ideas' | 'blog', id: string, origin: string) {
+function renderMetadata(html: string, content: SharedContent, path: string, origin: string, detail: boolean) {
   const title = escapeHtml(content.title);
   const plainDescription = content.description.replace(/\s+/g, ' ').trim();
   const shortDescription = Array.from(plainDescription).length > 220
     ? `${Array.from(plainDescription).slice(0, 220).join('').replace(/\s+\S*$/, '')}…`
     : plainDescription;
   const description = escapeHtml(shortDescription);
-  const url = escapeHtml(`${origin}/${kind}/${id}`);
+  const url = escapeHtml(origin + path);
   const version = Number.isFinite(Date.parse(content.updatedAt ?? '')) ? Date.parse(content.updatedAt!) : 0;
-  const image = escapeHtml(`${origin}/api/share/${kind}/${id}/image.jpg?v=2-${version}`);
+  const image = escapeHtml(detail ? `${origin}/api/share${path}/image.jpg?v=2-${version}` : `${origin}/covers/event-chrome.jpg`);
   const tags = [
     `<link rel="canonical" href="${url}" />`,
     '<meta property="og:type" content="website" />',
@@ -46,18 +47,25 @@ function renderMetadata(html: string, content: SharedContent, kind: 'events' | '
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:image" content="${image}" />`,
     '<meta property="og:image:type" content="image/jpeg" />',
-    '<meta property="og:image:width" content="1200" />',
-    '<meta property="og:image:height" content="630" />',
+    `<meta property="og:image:width" content="${detail ? 1200 : 1080}" />`,
+    `<meta property="og:image:height" content="${detail ? 630 : 1080}" />`,
     `<meta property="og:image:alt" content="Titelbild: ${title}" />`,
     '<meta name="twitter:card" content="summary_large_image" />',
     `<meta name="twitter:title" content="${title}" />`,
     `<meta name="twitter:description" content="${description}" />`,
     `<meta name="twitter:image" content="${image}" />`,
   ].join('\n    ');
-  return html.replace(/<title>[^<]*<\/title>/, `<title>${title} · GSO Engineering Lab</title>`)
-    .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${description}" />`)
-    .replace('</head>', `    ${tags}\n  </head>`);
+  return html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}${detail ? ' · ' + siteName : ''}</title>`)
+    .replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${description}" />`)
+    .replace('</head>', () => `    ${tags}\n  </head>`);
 }
+
+const securityHeaders = {
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+};
 
 export function sharePreview(apiTarget: string): Plugin {
   let root = '';
@@ -66,49 +74,93 @@ export function sharePreview(apiTarget: string): Plugin {
   async function serve(request: IncomingMessage, response: ServerResponse, next: Next,
     template: string, transform: (path: string, html: string) => Promise<string>) {
     if (request.method !== 'GET' && request.method !== 'HEAD') { next(); return; }
-    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-    const match = /^\/(events|ideas|blog)\/([1-9]\d*)\/?$/.exec(path);
-    if (!match) { next(); return; }
-    const kind = match[1] as 'events' | 'ideas' | 'blog';
-    const id = match[2]!;
-    const origin = requestOrigin(request);
-    const unavailable = (status = 503) => {
+    const send = (status: number, type: string, body: string) => {
       response.statusCode = status;
-      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      response.setHeader('Cache-Control', 'no-store');
-      response.end(request.method === 'HEAD' ? undefined : status === 404 ? 'Not found' : 'Temporarily unavailable');
-    };
-    if (!origin) { unavailable(); return; }
-    try {
-      const apiResponse = await fetch(new URL(`/api/${kind}/${id}`, apiTarget), { signal: AbortSignal.timeout(5000) });
-      if (!apiResponse.ok) { unavailable(apiResponse.status === 404 ? 404 : 503); return; }
-      const payload = await apiResponse.json() as { event?: SharedContent; idea?: SharedContent; post?: SharedContent };
-      const content = kind === 'events' ? payload.event : kind === 'ideas' ? payload.idea : payload.post;
-      if (typeof content?.title !== 'string' || typeof content.description !== 'string') { unavailable(); return; }
-      const html = renderMetadata(await readFile(template, 'utf8'), content, kind, id, origin);
-      const result = await transform(path, html);
-      response.setHeader('Content-Type', 'text/html; charset=utf-8');
-      response.setHeader('Cache-Control', 'no-cache');
+      response.setHeader('Content-Type', type + '; charset=utf-8');
+      response.setHeader('Cache-Control', status === 200 ? 'no-cache' : 'no-store');
       response.setHeader('Vary', 'Host, X-Forwarded-Host, X-Forwarded-Proto');
-      response.end(request.method === 'HEAD' ? undefined : result);
+      response.end(request.method === 'HEAD' ? undefined : body);
+    };
+    const unavailable = () => send(503, 'text/plain', 'Temporarily unavailable');
+    const origin = requestOrigin(request);
+    if (!origin) return unavailable();
+    const raw = request.url?.split('?')[0] ?? '/';
+    const path = raw === '/index.html' ? '/' : raw.replace(/\/$/, '') || '/';
+    const api = (path: string) => fetch(new URL('/api/' + path, apiTarget), { signal: AbortSignal.timeout(5000) });
+    try {
+      if (raw === '/robots.txt') {
+        return send(200, 'text/plain', `User-agent: *\nDisallow: /admin\nDisallow: /onboarding/manage/\nSitemap: ${origin}/sitemap.xml\n`);
+      }
+      if (raw === '/sitemap.xml') {
+        const result = await api('sitemap');
+        if (!result.ok) return unavailable();
+        const paths = [...publicPages.keys(), ...await result.json() as string[]];
+        const urls = paths.map(item => `  <url><loc>${escapeHtml(origin + item)}</loc></url>`).join('\n');
+        return send(200, 'application/xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+      }
+      if (path === '/home') {
+        response.setHeader('Location', '/');
+        return send(301, 'text/plain', '/');
+      }
+      let html = await readFile(template, 'utf8');
+      const match = /^\/(events|ideas|blog)\/([1-9]\d*)$/.exec(path);
+      const title = pageTitle(path);
+      let status = 200;
+      if (match) {
+        const result = await api(path.slice(1));
+        if (result.status === 404) status = 404;
+        else {
+          if (!result.ok) return unavailable();
+          const payload = await result.json() as { event?: SharedContent; idea?: SharedContent; post?: SharedContent };
+          const content = payload.event ?? payload.idea ?? payload.post;
+          if (typeof content?.title !== 'string' || typeof content.description !== 'string') return unavailable();
+          html = renderMetadata(html, content, path, origin, true);
+        }
+      } else if (title && publicPages.has(path)) {
+        const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? siteName;
+        html = renderMetadata(html, { title, description }, path, origin, false);
+      } else if (title) {
+        html = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title><meta name="robots" content="noindex" />`);
+        response.setHeader('X-Robots-Tag', 'noindex');
+      } else status = 404;
+      if (status === 404) {
+        html = html.replace(/<title>[^<]*<\/title>/, `<title>404 · Seite nicht gefunden · ${siteName}</title><meta name="robots" content="noindex" />`)
+          .replace('<div id="root"></div>', '<div id="root" data-not-found><h1>404 · Diese Seite gibt es nicht.</h1><a href="/">Zur Startseite</a></div>');
+      }
+      return send(status, 'text/html', await transform(status === 404 ? '/404' : path, html));
     } catch { unavailable(); }
   }
 
   return {
     name: 'gso-social-preview',
+    // Let Vite serve real assets and proxy API requests first. Never rewrite an
+    // unknown path to the homepage before we can determine its status.
+    config: () => ({ appType: 'mpa' }),
     configResolved(config) {
       root = config.root;
       outDir = resolve(root, config.build.outDir);
     },
     configureServer(server) {
-      server.middlewares.use((request, response, next) => {
-        void serve(request, response, next, resolve(root, 'index.html'), (path, html) => server.transformIndexHtml(path, html));
-      });
+      return () => {
+        server.middlewares.use((request, response, next) => {
+          void serve(request, response, next, resolve(root, 'index.html'), (path, html) => server.transformIndexHtml(path, html));
+        });
+      };
     },
     configurePreviewServer(server) {
       server.middlewares.use((request, response, next) => {
-        void serve(request, response, next, resolve(outDir, 'index.html'), async (_path, html) => html);
+        for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
+        if (request.url?.split('?')[0] === '/index.html') {
+          response.writeHead(301, { Location: '/' }).end();
+          return;
+        }
+        next();
       });
+      return () => {
+        server.middlewares.use((request, response, next) => {
+          void serve(request, response, next, resolve(outDir, 'index.html'), async (_path, html) => html);
+        });
+      };
     },
   };
 }

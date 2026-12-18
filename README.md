@@ -7,7 +7,7 @@ A small public site for Events, Ideas and a Blog. Visitors can browse Events, su
 Use Node 24 and Docker Compose. Copy `.env.example` to `.env.local` and set a unique `ADMIN_PASSWORD` (at least 16 characters) and `ADMIN_SESSION_SECRET` (at least 32 characters). Keep the file private. Then run:
 
 ```sh
-docker compose up --build -d --remove-orphans
+docker compose -f compose.yaml up --build -d --remove-orphans
 ```
 
 Open `http://localhost:5173` for the site and `http://localhost:5173/admin` for the admin. Events, Ideas, votes and uploaded covers live in `data/lab.sqlite`; the API creates an empty database automatically when the file does not exist. The admin password never appears in frontend code. The admin route being absent from navigation is only discoverability, while the password and session protect writes.
@@ -30,7 +30,21 @@ The API tests use an in-memory SQLite database. Browser tests use `test-results/
 
 ## Data and scope
 
-Events, Ideas, Blog posts, votes and covers persist in SQLite. A browser can give or remove one vote per Idea; clearing its cookie allows a new vote, so totals are not verified people counts. Public idea writes have origin checks and rate limits. Admin removal hides content instead of destroying records. Uploaded event covers are limited to 2 MB and stored in the database. To back up the site, stop the API, copy `data/lab.sqlite`, then start the API again. The former PostgreSQL volume is not needed by this version and is not removed by Compose; older member and Ops records remain there, outside the new database. See [ADR 0003](docs/adr/0003-open-ideas-and-direct-event-publishing.md) and [ADR 0004](docs/adr/0004-sqlite-for-public-launch.md).
+Events, Ideas, Blog posts, votes and covers persist in SQLite. Each Idea accepts one vote per browser cookie and one per keyed hash of the Idea ID, client IP and User-Agent. The cookie authorizes withdrawal. The independent random HMAC key lives in SQLite, so restarts and admin key rotations preserve duplicate detection. Existing votes retain their cookie ownership and have no retroactive hash. A shared IP and identical browser can prevent a second person voting, and changing both browser identity and network can still circumvent this check. Totals are not verified people counts.
+
+Idea titles require 5 characters and descriptions require 20 after trimming. The server checks origins and allows 5 creation attempts and 10 vote changes (POST and DELETE combined) per IP in a rolling hour. Limits are process-local. HTTP 429 includes Retry-After. Admin login blocks after 5 failed attempts per IP within 15 minutes. The admin cookie is HttpOnly, SameSite=Strict, scoped to /api/admin and Secure in production or with an HTTPS origin. Sessions expire after 8 hours, logout or API restart.
+
+## Production on the Pi
+
+The default Compose override is for Cloudflare Tunnel only. Keep the web listener on loopback and the API private. With `CLOUDFLARE_TUNNEL=1` the web proxy replaces X-Forwarded-For with the tunnel's CF-Connecting-IP. Only the private API may enable `TRUST_WEB_PROXY=1`. Production preview sets HSTS, CSP, DENY and nosniff on responses. PUBLIC_SITE_URL pins crawler URLs and social previews. Vite serves robots.txt and generates sitemap.xml from public routes and visible content.
+
+The [Cloudflare response header rule](docs/operations/cloudflare-response-headers.json) is scoped to gsoelab.dev. It sets the same values as the origin. Use it as a single rule in the [http_response_headers_transform phase](https://developers.cloudflare.com/rules/transform/response-header-modification/create-api/). Preserve other rules in the zone. When changing CSP, keep the rule and the preview server in sync.
+
+To revoke all sessions and rotate the signing secret, run `node scripts/rotate-admin-secret.mjs` on the host (Node 22 or 24), then `docker compose up -d --no-deps --force-recreate --wait api`. Keep .env.local private. Updating the file alone leaves running containers unchanged.
+
+### Storage
+
+Admin removal hides content instead of destroying records. Uploaded event covers are limited to 2 MB and stored in the database. To back up the site, stop the API, copy `data/lab.sqlite`, then start the API again. The former PostgreSQL volume is not needed by this version and is not removed by Compose; older member and Ops records remain there, outside the new database. See [ADR 0003](docs/adr/0003-open-ideas-and-direct-event-publishing.md) and [ADR 0004](docs/adr/0004-sqlite-for-public-launch.md).
 
 ### Optional visitor interests questionnaire
 

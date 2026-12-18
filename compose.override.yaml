@@ -19,9 +19,14 @@ services:
     ports: !reset []
     environment:
       # Public origin: admin form and public write requests must match the tunnel.
+      NODE_ENV: production
+      TRUST_WEB_PROXY: "1"
       AUTH_BASE_URL: https://${GSO_PUBLIC_DOMAIN:-gsoelab.dev}
       AUTH_ADDITIONAL_ORIGINS: ""
   web:
+    environment:
+      CLOUDFLARE_TUNNEL: "1"
+      PUBLIC_SITE_URL: https://${GSO_PUBLIC_DOMAIN:-gsoelab.dev}
     # Production: serve the built bundle via `vite preview`. Upstream runs
     # `npm run dev:web`, which served a raw dev server (no dist/) — the broken
     # layout and 743-byte HTML we saw on the public domain.

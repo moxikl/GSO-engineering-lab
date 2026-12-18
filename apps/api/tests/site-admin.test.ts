@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { openDatabase } from '../src/database/index.js';
@@ -44,6 +44,7 @@ test('admin access remains password protected and checks request origin', async 
   expect((await fetch(`${base}/api/admin/session`, { headers: { cookie } }).then(response => response.json())).authenticated).toBe(true);
   expect((await write('/api/admin/events', 'POST', {}, cookie, 'https://other.example')).status).toBe(403);
   expect((await write('/api/admin/logout', 'POST', {}, cookie)).headers.get('set-cookie')).toContain('Max-Age=0');
+  expect((await fetch(`${base}/api/admin/session`, { headers: { cookie } }).then(response => response.json())).authenticated).toBe(false);
 });
 
 test('admin publishes, updates and removes a room event with a selected or uploaded cover', async () => {
@@ -71,7 +72,7 @@ test('admin publishes, updates and removes a room event with a selected or uploa
 
 test('any visitor can suggest an idea and vote once per browser; admin can remove it', async () => {
   expect((await write('/api/ideas', 'POST', { title: 'No', description: 'Wrong origin' }, '', 'https://other.example')).status).toBe(403);
-  expect((await write('/api/ideas', 'POST', { title: 'No', description: 'Wrong cover', coverUrl: 'https://other.example/image.jpg' })).status).toBe(400);
+  expect((await write('/api/ideas', 'POST', { title: 'Workshop idea', description: 'A new workshop together.', coverUrl: 'https://other.example/image.jpg' })).status).toBe(400);
   const coverUrl = '/covers/cover-ideas-paper.webp';
   const created = await write('/api/ideas', 'POST', { title: 'Open lab', description: 'Build something together.', coverUrl });
   expect(created.status).toBe(201);
@@ -89,8 +90,8 @@ test('any visitor can suggest an idea and vote once per browser; admin can remov
   const voter = firstVote.headers.get('set-cookie')!.split(';')[0]!;
   expect((await write(`/api/ideas/${id}/vote`, 'POST', undefined, voter).then(response => response.json()))).toMatchObject({ voteCount: 1, voted: true });
   expect((await fetch(`${base}/api/ideas/${id}`, { headers: { cookie: voter } }).then(response => response.json())).idea).toMatchObject({ voteCount: 1, voted: true });
-  expect((await write(`/api/ideas/${id}/vote`, 'POST').then(response => response.json()))).toMatchObject({ voteCount: 2, voted: true });
-  expect((await write(`/api/ideas/${id}/vote`, 'DELETE', undefined, voter).then(response => response.json()))).toMatchObject({ voteCount: 1, voted: false });
+  expect((await write(`/api/ideas/${id}/vote`, 'POST').then(response => response.json()))).toMatchObject({ voteCount: 1, voted: false });
+  expect((await write(`/api/ideas/${id}/vote`, 'DELETE', undefined, voter).then(response => response.json()))).toMatchObject({ voteCount: 0, voted: false });
   const admin = await adminCookie();
   expect((await write(`/api/admin/ideas/${id}`, 'PATCH', { title: 'Renamed lab', description: 'Still building together.' }, admin)).status).toBe(200);
   expect((await fetch(`${base}/api/ideas/${id}`).then(response => response.json())).idea.coverUrl).toBe(coverUrl);
@@ -156,4 +157,63 @@ test('share images turn public covers into wide JPEG previews and hide removed c
   expect((await write(`/api/admin/ideas/${ideaId}`, 'DELETE', undefined, admin)).status).toBe(200);
   expect((await fetch(`${base}/api/share/events/${eventId}/image.jpg`)).status).toBe(404);
   expect((await fetch(`${base}/api/share/ideas/${ideaId}/image.jpg`)).status).toBe(404);
+});
+
+test('creation and voting limits ignore changing cookies, UA and untrusted forwarding headers', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000);
+  const post = (path: string, n: number, body?: unknown, ua = 'Browser') => fetch(base + path, {
+    method: 'POST',
+    headers: {
+      origin, 'content-type': 'application/json', 'user-agent': ua,
+      cookie: `gso_idea_voter=${String(n).padStart(32, '0')}`,
+      'x-forwarded-for': `192.0.2.${n}`, 'cf-connecting-ip': `192.0.2.${n}`,
+    },
+    body: JSON.stringify(body),
+  });
+  try {
+    const idea = { title: 'Build', description: '12345678901234567890' };
+    expect((await post('/api/ideas', 1, { ...idea, title: '  Test  ' })).status).toBe(400);
+    expect((await post('/api/ideas', 2, { ...idea, description: '   Too short           ' })).status).toBe(400);
+    const created = await post('/api/ideas', 3, idea);
+    expect(created.status).toBe(201);
+    const id = (await created.json()).idea.id;
+    for (const n of [4, 5]) expect((await post('/api/ideas', n, idea)).status).toBe(201);
+    const blocked = await post('/api/ideas', 6, idea, 'Other browser');
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('3600');
+    const vote = `/api/ideas/${id}/vote`;
+    const replies = await Promise.all(Array.from({ length: 8 }, (_, i) => post(vote, i + 1)));
+    for (const reply of replies) expect((await reply.json()).voteCount).toBe(1);
+    expect((await write(vote, 'DELETE').then(r => r.json())).voteCount).toBe(1);
+    expect((await post(vote, 9, undefined, 'Another browser').then(r => r.json())).voteCount).toBe(2);
+    expect((await post(vote, 10, undefined, 'Third browser')).status).toBe(429);
+    const rows = db.prepare('SELECT voter_hash FROM idea_votes WHERE idea_id=?').all(id);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.voter_hash).toMatch(/^[a-f0-9]{64}$/);
+    clock.mockReturnValue(Date.now() + 3_600_000);
+    expect((await post(vote, 10)).status).toBe(200);
+    expect((await post('/api/ideas', 7, idea)).status).toBe(201);
+  } finally { clock.mockRestore(); }
+});
+
+test('production sessions expire after eight hours and login blocks after five failures', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+  try {
+    const login = await write('/api/admin/login', 'POST', { password });
+    const setCookie = login.headers.get('set-cookie')!;
+    for (const flag of ['Path=/api/admin', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Max-Age=28800']) {
+      expect(setCookie.split('; ')).toContain(flag);
+    }
+    const session = () => fetch(base + '/api/admin/session', { headers: { cookie: setCookie.split(';')[0]! } }).then(r => r.json());
+    expect((await session()).authenticated).toBe(true);
+    clock.mockReturnValue(Date.now() + 28_800_000);
+    expect((await session()).authenticated).toBe(false);
+    for (let i = 0; i < 5; i++) expect((await write('/api/admin/login', 'POST', { password: 'bad' })).status).toBe(401);
+    const blocked = await write('/api/admin/login', 'POST', { password });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('900');
+    clock.mockReturnValue(Date.now() + 900_000);
+    expect((await write('/api/admin/login', 'POST', { password })).status).toBe(200);
+  } finally { clock.mockRestore(); vi.unstubAllEnvs(); }
 });

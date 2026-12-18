@@ -1,0 +1,27 @@
+{
+  "ref": "gsoelab_security_headers",
+  "description": "GSO Lab security headers",
+  "expression": "(http.host eq \"gsoelab.dev\")",
+  "action": "rewrite",
+  "action_parameters": {
+    "headers": {
+      "Strict-Transport-Security": {
+        "operation": "set",
+        "value": "max-age=31536000"
+      },
+      "Content-Security-Policy": {
+        "operation": "set",
+        "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      },
+      "X-Frame-Options": {
+        "operation": "set",
+        "value": "DENY"
+      },
+      "X-Content-Type-Options": {
+        "operation": "set",
+        "value": "nosniff"
+      }
+    }
+  },
+  "enabled": true
+}

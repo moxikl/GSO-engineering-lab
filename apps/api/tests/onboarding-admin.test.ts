@@ -56,22 +56,23 @@ test('C16 admin deletion is origin/revision guarded, immediately changes totals,
   expect((await h.request('/api/onboarding/v1/response', 'POST', input, a.cookie)).status).toBe(401);
 });
 test('C24 editing changes the updatedAt period, versions/expired replies excluded', async () => {
-  const admin = await h.admin(), a = await h.start(), start = Date.now();
+  const a = await h.start(), start = Date.now();
   await h.request('/api/onboarding/v1/response', 'POST', envelope(), a.cookie);
   const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 2 * DAY);
+  const admin = await h.admin();
   await h.request('/api/onboarding/v1/response', 'POST', envelope(validAnswers(), 1), a.cookie);
   const date = new Date(start).toISOString().slice(0, 10);
   expect((await h.request(`/api/admin/interests/summary?from=${date}&to=${date}`, 'GET', undefined, admin).then(r => r.json())).total).toBe(0);
   h.db.prepare('INSERT INTO onboarding_owners VALUES(?,?,?,?)').run('v2', hashSecret('v2', 'seed'), start, start + 200 * DAY);
   clock.mockReturnValue(start + 183 * DAY);
-  expect((await h.request('/api/admin/interests/responses', 'GET', undefined, admin)).status).toBe(401); // admin TTL is independently seven days
+  expect((await h.request('/api/admin/interests/responses', 'GET', undefined, admin)).status).toBe(401); // admin session has expired too
   const freshAdmin = await h.admin();
   expect((await h.request('/api/admin/interests/responses', 'GET', undefined, freshAdmin).then(r => r.json())).responses).toHaveLength(0);
 });
 test('C26 current visible votes/Going separate from survey period; withdrawals/hides reflected', async () => {
   const admin = await h.admin(), now = new Date().toISOString();
   h.db.prepare('INSERT INTO ideas(title,description,created_at,updated_at) VALUES(?,?,?,?)').run('Robot', 'Public description', now, now);
-  h.db.prepare('INSERT INTO idea_votes VALUES(?,?)').run(1, 'independent-public-visitor');
+  h.db.prepare('INSERT INTO idea_votes(idea_id,visitor_id) VALUES(?,?)').run(1, 'independent-public-visitor');
   h.db.prepare('INSERT INTO events(title,description,category,general_location,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('Robot night', 'Public', 'WORKSHOP', 'GSO', now, now);
   h.db.prepare('INSERT INTO event_going VALUES(?,?)').run(1, 'another-independent-public-visitor');
   const path = '/api/admin/interests/activities?from=2000-01-01&to=2000-01-02';

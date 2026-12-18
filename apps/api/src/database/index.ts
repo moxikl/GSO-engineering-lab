@@ -25,6 +25,10 @@ export function openDatabase(path: string): Database {
       visitor_id TEXT NOT NULL,
       PRIMARY KEY (idea_id, visitor_id)
     );
+    CREATE TABLE IF NOT EXISTS vote_key (
+      id INTEGER PRIMARY KEY CHECK(id=1), secret BLOB NOT NULL
+    );
+    INSERT OR IGNORE INTO vote_key VALUES(1, randomblob(32));
     CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
@@ -104,5 +108,9 @@ export function openDatabase(path: string): Database {
   `);
   const ideaColumns = db.prepare('PRAGMA table_info(ideas)').all() as { name: string }[];
   if (!ideaColumns.some(column => column.name === 'cover_url')) db.exec('ALTER TABLE ideas ADD COLUMN cover_url TEXT');
+  // Legacy votes have no recoverable IP/UA. Keep their cookie ownership and totals.
+  const voteColumns = db.prepare('PRAGMA table_info(idea_votes)').all();
+  if (!voteColumns.some(column => column.name === 'voter_hash')) db.exec('ALTER TABLE idea_votes ADD COLUMN voter_hash TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idea_voter_hash ON idea_votes(idea_id, voter_hash)');
   return db;
 }

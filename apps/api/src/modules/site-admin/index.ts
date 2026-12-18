@@ -3,15 +3,14 @@ import type { Express, Request, RequestHandler } from 'express';
 import type { Database } from '../../database/index.js';
 import { z } from 'zod';
 import { posterTemplates } from '../../shared/posters.js';
-import { trustedOrigin } from '../../shared/public-writes.js';
+import { ideaContent } from '../../shared/idea-content.js';
+import { clientIp, trustedOrigin } from '../../shared/public-writes.js';
 
 const cookieName = 'gso_site_admin';
-const durationSeconds = 60 * 60 * 24 * 7;
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const durationSeconds = 8 * 60 * 60;
 const id = z.coerce.number().int().positive().max(2147483647);
 const gallery = [...posterTemplates.map(poster => poster.src), '/covers/event-ribbon.jpg', '/covers/event-chrome.jpg', '/covers/event-glass.jpg', '/covers/project-paper.jpg', '/covers/project-amber.jpg', '/covers/project-structure.jpg', '/covers/cover-robotics.webp', '/covers/cover-circuit-riso.webp', '/covers/cover-glass-loop.webp', '/covers/cover-ideas-paper.webp'];
 const coverInput = z.string().refine(value => gallery.includes(value) || /^\/api\/covers\/[a-f0-9-]{36}$/.test(value));
-const ideaInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(5000) }).strict();
 const postInput = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(20000), coverUrl: coverInput.nullable().default(null) }).strict();
 const eventInput = z.object({
   title: z.string().trim().min(1).max(120), description: z.string().trim().min(1).max(12000),
@@ -35,14 +34,18 @@ function parseCookies(request: Request) {
   return value?.slice(cookieName.length + 1) ?? '';
 }
 function cookie(value: string, maxAge: number) {
-  return `${cookieName}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
+  return `${cookieName}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${process.env.NODE_ENV === 'production' || process.env.AUTH_BASE_URL?.startsWith('https://') ? '; Secure' : ''}`;
 }
 
 export function mountSiteAdmin(app: Express, db: Database) {
+  // This deployment has a single API process. Logout and restart both revoke
+  // copied cookies, even when their signatures and timestamps are still valid.
+  const sessions = new Map<string, number>();
+  const loginAttempts = new Map<string, { count: number; resetAt: number }>();
   const password = process.env.ADMIN_PASSWORD ?? '';
   const secret = process.env.ADMIN_SESSION_SECRET ?? '';
   const configured = password.length >= 16 && secret.length >= 32;
-  const signingKey = configured ? createHmac('sha256', secret).update(password).digest() : Buffer.alloc(32);
+  const signingKey = configured ? createHmac('sha256', secret).update('gso-admin-session-v2\0').update(password).digest() : Buffer.alloc(32);
   const sign = (value: string) => createHmac('sha256', signingKey).update(value).digest('hex');
   const authenticated = (request: Request) => {
     if (!configured) return false;
@@ -50,7 +53,7 @@ export function mountSiteAdmin(app: Express, db: Database) {
     if (parts.length !== 3 || !/^\d+$/.test(parts[0]!) || !/^[a-f0-9]{32}$/.test(parts[1]!) || !/^[a-f0-9]{64}$/.test(parts[2]!)) return false;
     const [issued, nonce, signature] = parts as [string, string, string];
     const age = Math.floor(Date.now() / 1000) - Number(issued);
-    return age >= 0 && age < durationSeconds && timingSafeEqual(Buffer.from(sign(`${issued}.${nonce}`), 'hex'), Buffer.from(signature, 'hex'));
+    return age >= 0 && age < durationSeconds && sessions.has(nonce) && timingSafeEqual(Buffer.from(sign(`${issued}.${nonce}`), 'hex'), Buffer.from(signature, 'hex'));
   };
   const requireAdmin: RequestHandler = (request, response, next) => {
     if (!authenticated(request)) { response.status(401).json({ error: 'ADMIN_REQUIRED' }); return; }
@@ -60,22 +63,30 @@ export function mountSiteAdmin(app: Express, db: Database) {
   app.get('/api/admin/session', (request, response) => response.json({ configured, authenticated: authenticated(request) }));
   app.post('/api/admin/login', trustedOrigin, (request, response) => {
     if (!configured) { response.status(503).json({ error: 'ADMIN_NOT_CONFIGURED' }); return; }
-    const source = request.ip ?? request.socket.remoteAddress ?? 'unknown';
+    const source = clientIp(request);
     const now = Date.now();
+    for (const [ip, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(ip);
     const attempt = loginAttempts.get(source);
-    if (attempt && attempt.resetAt > now && attempt.count >= 5) { response.status(429).json({ error: 'TOO_MANY_ATTEMPTS' }); return; }
+    if (attempt && attempt.count >= 5) {
+      response.set('Retry-After', String(Math.ceil((attempt.resetAt - now) / 1000)));
+      response.status(429).json({ error: 'TOO_MANY_ATTEMPTS' }); return;
+    }
     const supplied = z.object({ password: z.string().max(1000) }).safeParse(request.body);
     if (!supplied.success || !fixedEqual(supplied.data.password, password)) {
-      const current = attempt && attempt.resetAt > now ? attempt : { count: 0, resetAt: now + 15 * 60_000 };
+      const current = attempt ?? { count: 0, resetAt: now + 15 * 60_000 };
       current.count += 1; loginAttempts.set(source, current);
       response.status(401).json({ error: 'INVALID_PASSWORD' }); return;
     }
     loginAttempts.delete(source);
-    const body = `${Math.floor(now / 1000)}.${randomBytes(16).toString('hex')}`;
+    for (const [nonce, expiry] of sessions) if (expiry <= now) sessions.delete(nonce);
+    const nonce = randomBytes(16).toString('hex');
+    sessions.set(nonce, now + durationSeconds * 1000);
+    const body = `${Math.floor(now / 1000)}.${nonce}`;
     response.setHeader('Set-Cookie', cookie(`${body}.${sign(body)}`, durationSeconds));
     response.json({ authenticated: true });
   });
-  app.post('/api/admin/logout', trustedOrigin, (_request, response) => {
+  app.post('/api/admin/logout', trustedOrigin, (request, response) => {
+    if (authenticated(request)) sessions.delete(parseCookies(request).split('.')[1]!);
     response.setHeader('Set-Cookie', cookie('', 0)); response.json({ authenticated: false });
   });
   app.post('/api/admin/covers', trustedOrigin, requireAdmin, (request, response) => {
@@ -103,7 +114,7 @@ export function mountSiteAdmin(app: Express, db: Database) {
   });
 
   app.patch('/api/admin/ideas/:id', trustedOrigin, requireAdmin, (request, response) => {
-    const parsedId = id.safeParse(request.params.id); const parsed = ideaInput.safeParse(request.body);
+    const parsedId = id.safeParse(request.params.id); const parsed = ideaContent.safeParse(request.body);
     if (!parsedId.success || !parsed.success) { response.status(400).json({ error: 'INVALID_IDEA' }); return; }
     const result = db.prepare('UPDATE ideas SET title=?,description=?,updated_at=? WHERE id=? AND hidden=0')
       .run(parsed.data.title, parsed.data.description, new Date().toISOString(), parsedId.data);

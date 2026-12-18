@@ -14,7 +14,7 @@ test('C16/C30 isolated restore purges all private survey data, preserves public 
     await live.request('/api/onboarding/v1/response', 'POST', inputB, b.cookie);
     const date = new Date().toISOString();
     live.db.prepare('INSERT INTO ideas(title,description,created_at,updated_at) VALUES(?,?,?,?)').run('Keep public idea', 'Public', date, date);
-    live.db.prepare('INSERT INTO idea_votes VALUES(?,?)').run(1, 'public-only-visitor');
+    live.db.prepare('INSERT INTO idea_votes(idea_id,visitor_id) VALUES(?,?)').run(1, 'public-only-visitor');
     live.db.prepare('INSERT INTO cover_uploads VALUES(?,?,?)').run('cover', 'image/png', 'public-image');
     const publicTables = ['ideas', 'events', 'idea_votes', 'event_going', 'cover_uploads'];
     const publicBefore = publicTables.map(t => live.db.prepare(`SELECT * FROM ${t}`).all());
