@@ -10,6 +10,7 @@ import { GoingButton } from './GoingButton';
 
 import { readStorage, writeStorage } from '../shared/safe-storage';
 import { CoverArtwork } from './CoverArtwork';
+import { HostedBy } from './HostedBy';
 import { LabPosters } from './LabPosters';
 import { Legal } from './Legal';
 import { OnboardingInvitation } from './OnboardingInvitation';
@@ -380,6 +381,7 @@ export function ShowcaseApp() {
           <Link to="/impressum">{language === 'de' ? 'Impressum' : 'Legal notice'}</Link>
           <Link to="/datenschutz">{language === 'de' ? 'Datenschutz' : 'Privacy'}</Link>
         </nav>
+        <HostedBy language={language} />
       </div>
     </footer>
   </div>;
